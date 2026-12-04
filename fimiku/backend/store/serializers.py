@@ -1,3 +1,4 @@
+
 from django.contrib.auth.models import User
 from rest_framework import serializers
 
@@ -23,6 +24,10 @@ class ObjectIdField(serializers.CharField):
     def to_internal_value(self, data):
         return str(data)
 
+
+# =========================================================
+# USER SERIALIZERS
+# =========================================================
 
 class UserRegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(
@@ -67,8 +72,13 @@ class UserSerializer(serializers.ModelSerializer):
         )
 
 
+# =========================================================
+# CATEGORY SERIALIZER
+# =========================================================
+
 class CategorySerializer(serializers.ModelSerializer):
     id = ObjectIdField(read_only=True)
+
     products_count = serializers.SerializerMethodField()
 
     class Meta:
@@ -86,8 +96,13 @@ class CategorySerializer(serializers.ModelSerializer):
         return obj.products.filter(is_active=True).count()
 
 
+# =========================================================
+# REVIEW SERIALIZER
+# =========================================================
+
 class ReviewSerializer(serializers.ModelSerializer):
     id = ObjectIdField(read_only=True)
+
     product = serializers.PrimaryKeyRelatedField(
         queryset=Product.objects.all(),
         pk_field=ObjectIdField()
@@ -102,11 +117,16 @@ class ReviewSerializer(serializers.ModelSerializer):
             "comment",
             "created_at",
         )
+
         read_only_fields = (
             "id",
             "created_at",
         )
 
+
+# =========================================================
+# PRODUCT SERIALIZER
+# =========================================================
 
 class ProductSerializer(serializers.ModelSerializer):
     id = ObjectIdField(read_only=True)
@@ -145,8 +165,43 @@ class ProductSerializer(serializers.ModelSerializer):
         read_only=True
     )
 
+    # Product video upload
+    video = serializers.FileField(
+        required=False,
+        allow_null=True
+    )
+
+    def validate_video(self, value):
+        if not value:
+            return value
+
+        allowed_types = {
+            "video/mp4",
+            "video/webm",
+            "video/quicktime",
+        }
+
+        content_type = getattr(
+            value,
+            "content_type",
+            None
+        )
+
+        if content_type not in allowed_types:
+            raise serializers.ValidationError(
+                "Upload an MP4, WebM, or MOV video."
+            )
+
+        if value.size > 50 * 1024 * 1024:
+            raise serializers.ValidationError(
+                "Video size must not exceed 50 MB."
+            )
+
+        return value
+
     class Meta:
         model = Product
+
         fields = (
             "id",
             "name",
@@ -165,6 +220,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "sku",
             "image_url",
             "additional_images",
+            "video",
             "is_active",
             "is_featured",
             "is_in_stock",
@@ -173,6 +229,10 @@ class ProductSerializer(serializers.ModelSerializer):
             "created_at",
         )
 
+
+# =========================================================
+# CART SERIALIZERS
+# =========================================================
 
 class CartItemSerializer(serializers.ModelSerializer):
     id = ObjectIdField(read_only=True)
@@ -234,6 +294,10 @@ class CartSerializer(serializers.ModelSerializer):
         )
 
 
+# =========================================================
+# WISHLIST SERIALIZER
+# =========================================================
+
 class WishlistSerializer(serializers.ModelSerializer):
     id = ObjectIdField(read_only=True)
 
@@ -250,6 +314,10 @@ class WishlistSerializer(serializers.ModelSerializer):
         )
 
 
+# =========================================================
+# COUPON SERIALIZER
+# =========================================================
+
 class CouponSerializer(serializers.ModelSerializer):
     id = ObjectIdField(read_only=True)
 
@@ -264,6 +332,10 @@ class CouponSerializer(serializers.ModelSerializer):
             "is_active",
         )
 
+
+# =========================================================
+# ORDER ITEM SERIALIZER
+# =========================================================
 
 class OrderItemSerializer(serializers.ModelSerializer):
     id = ObjectIdField(read_only=True)
@@ -296,13 +368,19 @@ class OrderItemSerializer(serializers.ModelSerializer):
     def get_image_url(self, obj):
         if obj.product and obj.product.image_url:
             return obj.product.image_url
+
         return ""
 
     def get_product_slug(self, obj):
         if obj.product and obj.product.slug:
             return obj.product.slug
+
         return ""
 
+
+# =========================================================
+# ORDER SERIALIZER
+# =========================================================
 
 class OrderSerializer(serializers.ModelSerializer):
     id = ObjectIdField(read_only=True)
@@ -314,6 +392,7 @@ class OrderSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Order
+
         fields = (
             "id",
             "full_name",

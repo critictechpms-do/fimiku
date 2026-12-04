@@ -11,12 +11,23 @@ import {
   Package,
   Loader2,
   AlertCircle,
+  Video,
+  X,
 } from "lucide-react";
 
 interface Category {
   id: number;
   name: string;
 }
+
+const MAX_VIDEO_SIZE = 50 * 1024 * 1024;
+const MAX_VIDEO_DURATION = 10;
+
+const ALLOWED_VIDEO_TYPES = [
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+];
 
 export default function AddProductPage() {
   const router = useRouter();
@@ -25,6 +36,10 @@ export default function AddProductPage() {
   const [loadingCategories, setLoadingCategories] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoPreview, setVideoPreview] = useState("");
+  const [checkingVideo, setCheckingVideo] = useState(false);
 
   const [form, setForm] = useState({
     name: "",
@@ -48,7 +63,6 @@ export default function AddProductPage() {
     const fetchCategories = async () => {
       try {
         const response = await adminApi.get("/categories/");
-
         const data = response.data;
 
         setCategories(
@@ -60,6 +74,7 @@ export default function AddProductPage() {
         );
       } catch (err) {
         console.error("Category loading error:", err);
+        setError("Unable to load product categories.");
       } finally {
         setLoadingCategories(false);
       }
@@ -67,6 +82,15 @@ export default function AddProductPage() {
 
     fetchCategories();
   }, []);
+
+  // Clean up temporary video preview URL
+  useEffect(() => {
+    return () => {
+      if (videoPreview) {
+        URL.revokeObjectURL(videoPreview);
+      }
+    };
+  }, [videoPreview]);
 
   // Update form fields
   const handleChange = (
@@ -86,11 +110,123 @@ export default function AddProductPage() {
     }));
   };
 
+  // Validate and preview video
+  const handleVideoChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+
+    setError("");
+
+    if (!file) return;
+
+    if (!ALLOWED_VIDEO_TYPES.includes(file.type)) {
+      setError("Please upload an MP4, WebM or MOV video.");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_VIDEO_SIZE) {
+      setError("Video size must not exceed 50 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    setCheckingVideo(true);
+
+    const previewUrl = URL.createObjectURL(file);
+
+    try {
+      const duration = await new Promise<number>(
+        (resolve, reject) => {
+          const video = document.createElement("video");
+
+          video.preload = "metadata";
+
+          video.onloadedmetadata = () => {
+            resolve(video.duration);
+            video.removeAttribute("src");
+            video.load();
+          };
+
+          video.onerror = () => {
+            reject(new Error("Unable to read video metadata."));
+          };
+
+          video.src = previewUrl;
+        }
+      );
+
+      if (!Number.isFinite(duration) || duration <= 0) {
+        throw new Error("Invalid video duration.");
+      }
+
+      if (duration > MAX_VIDEO_DURATION) {
+        throw new Error(
+          "Product video must be 10 seconds or shorter."
+        );
+      }
+
+      setVideoFile(file);
+      setVideoPreview(previewUrl);
+    } catch (err) {
+      URL.revokeObjectURL(previewUrl);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to validate the uploaded video."
+      );
+
+      e.target.value = "";
+    } finally {
+      setCheckingVideo(false);
+    }
+  };
+
+  // Remove selected video
+  const removeVideo = () => {
+    setVideoFile(null);
+    setVideoPreview("");
+    setError("");
+
+    const input = document.getElementById(
+      "product-video"
+    ) as HTMLInputElement | null;
+
+    if (input) input.value = "";
+  };
+
   // Create product
   const handleSubmit = async (
     e: React.FormEvent<HTMLFormElement>
   ) => {
     e.preventDefault();
+
+    if (checkingVideo) {
+      setError("Please wait while the video is being checked.");
+      return;
+    }
+
+    if (!form.category) {
+      setError("Please select a product category.");
+      return;
+    }
+
+    if (!form.image_url.trim()) {
+      setError("Please enter the main product image URL.");
+      return;
+    }
+
+    if (
+      form.discount_price &&
+      Number(form.discount_price) > Number(form.price)
+    ) {
+      setError(
+        "Discount price cannot be greater than the original price."
+      );
+      return;
+    }
 
     setSaving(true);
     setError("");
@@ -106,29 +242,39 @@ export default function AddProductPage() {
         .map((feature) => feature.trim())
         .filter(Boolean);
 
-      const payload = {
-        name: form.name.trim(),
-        sku: form.sku.trim(),
-        category: Number(form.category),
-        description: form.description,
-        material: form.material,
-        target_age: form.target_age,
-        price: Number(form.price),
-        discount_price: form.discount_price
-          ? Number(form.discount_price)
-          : null,
-        stock: Number(form.stock),
-        image_url: form.image_url,
-        additional_images: additionalImages,
-        features: features,
-        is_active: form.is_active,
-        is_featured: form.is_featured,
-      };
+      const payload = new FormData();
 
+      payload.append("name", form.name.trim());
+      payload.append("sku", form.sku.trim());
+      payload.append("category", form.category);
+      payload.append("description", form.description);
+      payload.append("material", form.material);
+      payload.append("target_age", form.target_age);
+      payload.append("price", form.price);
+      payload.append(
+        "discount_price",
+        form.discount_price || ""
+      );
+      payload.append("stock", form.stock);
+      payload.append("image_url", form.image_url.trim());
+
+      payload.append(
+        "additional_images",
+        JSON.stringify(additionalImages)
+      );
+
+      payload.append("features", JSON.stringify(features));
+      payload.append("is_active", String(form.is_active));
+      payload.append("is_featured", String(form.is_featured));
+
+      if (videoFile) {
+        payload.append("video", videoFile, videoFile.name);
+      }
+
+      // Let Axios/browser set the multipart boundary automatically.
       await adminApi.post("/products/", payload);
 
       alert("Product created successfully!");
-
       router.push("/admin/products");
     } catch (err: any) {
       console.error("Create product error:", err);
@@ -138,15 +284,17 @@ export default function AddProductPage() {
       if (responseData) {
         const messages = Object.entries(responseData)
           .map(([field, value]) => {
-            return `${field}: ${
-              Array.isArray(value)
-                ? value.join(", ")
-                : String(value)
-            }`;
+            const message = Array.isArray(value)
+              ? value.join(", ")
+              : typeof value === "object" && value !== null
+              ? JSON.stringify(value)
+              : String(value);
+
+            return `${field}: ${message}`;
           })
           .join("\n");
 
-        setError(messages);
+        setError(messages || "Unable to create product.");
       } else {
         setError("Unable to create product. Please try again.");
       }
@@ -177,10 +325,7 @@ export default function AddProductPage() {
 
           <div className="flex items-center gap-3">
             <div className="rounded-xl bg-purple-100 p-3">
-              <Package
-                size={28}
-                className="text-purple-600"
-              />
+              <Package size={28} className="text-purple-600" />
             </div>
 
             <div>
@@ -198,22 +343,12 @@ export default function AddProductPage() {
         {/* Error Message */}
         {error && (
           <div className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">
-            <AlertCircle
-              size={20}
-              className="mt-0.5 shrink-0"
-            />
-
-            <div className="whitespace-pre-line">
-              {error}
-            </div>
+            <AlertCircle size={20} className="mt-0.5 shrink-0" />
+            <div className="whitespace-pre-line">{error}</div>
           </div>
         )}
 
-        {/* Form */}
-        <form
-          onSubmit={handleSubmit}
-          className="space-y-6"
-        >
+        <form onSubmit={handleSubmit} className="space-y-6">
 
           {/* Basic Information */}
           <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
@@ -222,13 +357,8 @@ export default function AddProductPage() {
             </h2>
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-
-              {/* Product Name */}
               <div className="md:col-span-2">
-                <label className={labelClass}>
-                  Product Name *
-                </label>
-
+                <label className={labelClass}>Product Name *</label>
                 <input
                   name="name"
                   value={form.name}
@@ -239,12 +369,8 @@ export default function AddProductPage() {
                 />
               </div>
 
-              {/* SKU */}
               <div>
-                <label className={labelClass}>
-                  SKU *
-                </label>
-
+                <label className={labelClass}>SKU *</label>
                 <input
                   name="sku"
                   value={form.sku}
@@ -255,12 +381,8 @@ export default function AddProductPage() {
                 />
               </div>
 
-              {/* Category */}
               <div>
-                <label className={labelClass}>
-                  Category *
-                </label>
-
+                <label className={labelClass}>Category *</label>
                 <select
                   name="category"
                   value={form.category}
@@ -276,22 +398,15 @@ export default function AddProductPage() {
                   </option>
 
                   {categories.map((category) => (
-                    <option
-                      key={category.id}
-                      value={category.id}
-                    >
+                    <option key={category.id} value={category.id}>
                       {category.name}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {/* Description */}
               <div className="md:col-span-2">
-                <label className={labelClass}>
-                  Description *
-                </label>
-
+                <label className={labelClass}>Description *</label>
                 <textarea
                   name="description"
                   value={form.description}
@@ -303,12 +418,8 @@ export default function AddProductPage() {
                 />
               </div>
 
-              {/* Material */}
               <div>
-                <label className={labelClass}>
-                  Material
-                </label>
-
+                <label className={labelClass}>Material</label>
                 <input
                   name="material"
                   value={form.material}
@@ -318,12 +429,8 @@ export default function AddProductPage() {
                 />
               </div>
 
-              {/* Target Age */}
               <div>
-                <label className={labelClass}>
-                  Target Age
-                </label>
-
+                <label className={labelClass}>Target Age</label>
                 <input
                   name="target_age"
                   value={form.target_age}
@@ -342,13 +449,8 @@ export default function AddProductPage() {
             </h2>
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-
-              {/* Price */}
               <div>
-                <label className={labelClass}>
-                  Price (₹) *
-                </label>
-
+                <label className={labelClass}>Price (₹) *</label>
                 <input
                   type="number"
                   name="price"
@@ -362,12 +464,8 @@ export default function AddProductPage() {
                 />
               </div>
 
-              {/* Discount */}
               <div>
-                <label className={labelClass}>
-                  Discount Price (₹)
-                </label>
-
+                <label className={labelClass}>Discount Price (₹)</label>
                 <input
                   type="number"
                   name="discount_price"
@@ -380,12 +478,8 @@ export default function AddProductPage() {
                 />
               </div>
 
-              {/* Stock */}
               <div>
-                <label className={labelClass}>
-                  Stock Quantity *
-                </label>
-
+                <label className={labelClass}>Stock Quantity *</label>
                 <input
                   type="number"
                   name="stock"
@@ -400,18 +494,14 @@ export default function AddProductPage() {
             </div>
           </div>
 
-          {/* Images */}
+          {/* Product Images */}
           <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
             <h2 className="mb-6 text-xl font-semibold text-gray-900">
               Product Images
             </h2>
 
-            {/* Main Image */}
             <div className="mb-5">
-              <label className={labelClass}>
-                Main Image URL
-              </label>
-
+              <label className={labelClass}>Main Image URL</label>
               <input
                 type="url"
                 name="image_url"
@@ -426,12 +516,10 @@ export default function AddProductPage() {
               </p>
             </div>
 
-            {/* Additional Images */}
             <div>
               <label className={labelClass}>
                 Additional Image URLs
               </label>
-
               <textarea
                 name="additional_images"
                 value={form.additional_images}
@@ -446,12 +534,9 @@ export default function AddProductPage() {
               </p>
             </div>
 
-            {/* Preview */}
             {form.image_url && (
               <div className="mt-5">
-                <p className={labelClass}>
-                  Image Preview
-                </p>
+                <p className={labelClass}>Image Preview</p>
 
                 <div className="flex h-48 w-48 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
                   <img
@@ -467,16 +552,90 @@ export default function AddProductPage() {
             )}
           </div>
 
+          {/* Product Video Upload */}
+          <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+            <div className="mb-5 flex items-center gap-3">
+              <div className="rounded-lg bg-purple-100 p-3">
+                <Video size={24} className="text-purple-600" />
+              </div>
+
+              <div>
+                <h2 className="text-xl font-semibold text-gray-900">
+                  Product Video
+                </h2>
+                <p className="text-sm text-gray-500">
+                  Upload a short product demonstration video.
+                </p>
+              </div>
+            </div>
+
+            <label htmlFor="product-video" className={labelClass}>
+              Upload Video (Optional)
+            </label>
+
+            <input
+              id="product-video"
+              type="file"
+              accept="video/mp4,video/webm,video/quicktime"
+              onChange={handleVideoChange}
+              disabled={checkingVideo || saving}
+              className="w-full rounded-lg border border-gray-300 bg-white p-3 text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-purple-100 file:px-4 file:py-2 file:font-medium file:text-purple-700 hover:file:bg-purple-200"
+            />
+
+            <p className="mt-2 text-xs text-gray-500">
+              MP4, WebM or MOV · Maximum 10 seconds · Maximum 50 MB.
+            </p>
+
+            {checkingVideo && (
+              <div className="mt-4 flex items-center gap-2 text-sm text-purple-600">
+                <Loader2 size={16} className="animate-spin" />
+                Checking video duration...
+              </div>
+            )}
+
+            {videoPreview && videoFile && (
+              <div className="mt-5 rounded-xl border border-gray-200 bg-gray-50 p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <div>
+                    <p className="font-medium text-gray-900">
+                      Selected Video
+                    </p>
+                    <p className="text-xs text-gray-500">
+                      {videoFile.name}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={removeVideo}
+                    className="rounded-lg p-2 text-red-500 transition hover:bg-red-50"
+                    aria-label="Remove video"
+                  >
+                    <X size={20} />
+                  </button>
+                </div>
+
+                <video
+                  src={videoPreview}
+                  controls
+                  playsInline
+                  className="max-h-72 w-full rounded-lg bg-black"
+                />
+
+                <p className="mt-2 text-xs text-green-700">
+                  Video selected and duration validated.
+                </p>
+              </div>
+            )}
+          </div>
+
           {/* Features */}
           <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
             <h2 className="mb-6 text-xl font-semibold text-gray-900">
               Product Features
             </h2>
 
-            <label className={labelClass}>
-              Features
-            </label>
-
+            <label className={labelClass}>Features</label>
             <textarea
               name="features"
               value={form.features}
@@ -498,8 +657,6 @@ export default function AddProductPage() {
             </h2>
 
             <div className="space-y-4">
-
-              {/* Active */}
               <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 p-4">
                 <input
                   type="checkbox"
@@ -513,14 +670,12 @@ export default function AddProductPage() {
                   <p className="font-medium text-gray-900">
                     Active Product
                   </p>
-
                   <p className="text-sm text-gray-500">
                     Make this product visible on your website.
                   </p>
                 </div>
               </label>
 
-              {/* Featured */}
               <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 p-4">
                 <input
                   type="checkbox"
@@ -534,7 +689,6 @@ export default function AddProductPage() {
                   <p className="font-medium text-gray-900">
                     Featured Product
                   </p>
-
                   <p className="text-sm text-gray-500">
                     Highlight this product on your website.
                   </p>
@@ -545,7 +699,6 @@ export default function AddProductPage() {
 
           {/* Buttons */}
           <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
-
             <Link
               href="/admin/products"
               className="rounded-lg border border-gray-300 bg-white px-6 py-3 text-center font-medium text-gray-700 transition hover:bg-gray-50"
@@ -555,15 +708,12 @@ export default function AddProductPage() {
 
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || checkingVideo}
               className="flex items-center justify-center gap-2 rounded-lg bg-purple-600 px-6 py-3 font-medium text-white transition hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving ? (
                 <>
-                  <Loader2
-                    size={18}
-                    className="animate-spin"
-                  />
+                  <Loader2 size={18} className="animate-spin" />
                   Saving Product...
                 </>
               ) : (
@@ -574,7 +724,6 @@ export default function AddProductPage() {
               )}
             </button>
           </div>
-
         </form>
       </div>
     </div>

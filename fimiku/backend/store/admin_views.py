@@ -6,6 +6,11 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework import generics
+from rest_framework.parsers import (
+    JSONParser,
+    MultiPartParser,
+    FormParser,
+)
 
 from django.db.models import Sum
 from django.contrib.auth import get_user_model
@@ -107,7 +112,6 @@ def admin_dashboard_stats(request):
         "revenue": {
             "total": float(total_revenue)
         },
-
         "orders": {
             "total": total_orders,
             "pending": pending_orders,
@@ -116,7 +120,6 @@ def admin_dashboard_stats(request):
             "delivered": delivered_orders,
             "cancelled": cancelled_orders,
         },
-
         "inventory": {
             "total_products": total_products,
             "total_categories": total_categories,
@@ -134,10 +137,7 @@ def admin_dashboard_stats(request):
 def admin_account_settings(request):
 
     User = get_user_model()
-
     user = request.user
-
-    # GET CURRENT ADMIN INFORMATION
 
     if request.method == "GET":
 
@@ -145,8 +145,6 @@ def admin_account_settings(request):
             "username": user.username,
             "email": user.email,
         })
-
-    # VERIFY CURRENT PASSWORD
 
     current_password = request.data.get(
         "current_password", ""
@@ -170,8 +168,6 @@ def admin_account_settings(request):
             status=400
         )
 
-    # GET NEW CREDENTIALS
-
     new_username = request.data.get(
         "username", ""
     ).strip()
@@ -188,8 +184,6 @@ def admin_account_settings(request):
             },
             status=400
         )
-
-    # USERNAME VALIDATION
 
     if new_username:
 
@@ -217,8 +211,6 @@ def admin_account_settings(request):
 
         user.username = new_username
 
-    # PASSWORD VALIDATION
-
     if new_password:
 
         try:
@@ -239,8 +231,6 @@ def admin_account_settings(request):
 
         user.set_password(new_password)
 
-    # SAVE CHANGES
-
     user.save()
 
     return Response({
@@ -257,7 +247,15 @@ def admin_account_settings(request):
 class AdminProductListCreateView(generics.ListCreateAPIView):
 
     serializer_class = ProductSerializer
+
     permission_classes = [IsAdminUser]
+
+    # Supports normal JSON data and file uploads
+    parser_classes = [
+        JSONParser,
+        MultiPartParser,
+        FormParser,
+    ]
 
     def get_queryset(self):
 
@@ -268,7 +266,16 @@ class AdminProductListCreateView(generics.ListCreateAPIView):
 class AdminProductDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     serializer_class = ProductSerializer
+
     permission_classes = [IsAdminUser]
+
+    # Supports video uploads when editing existing products
+    parser_classes = [
+        JSONParser,
+        MultiPartParser,
+        FormParser,
+    ]
+
     lookup_field = "id"
 
     def get_queryset(self):
@@ -283,6 +290,7 @@ class AdminProductDetailView(generics.RetrieveUpdateDestroyAPIView):
 class AdminCategoryListView(generics.ListAPIView):
 
     serializer_class = CategorySerializer
+
     permission_classes = [IsAdminUser]
 
     queryset = Category.objects.all().order_by("name")

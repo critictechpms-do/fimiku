@@ -46,6 +46,12 @@ class Product(models.Model):
     sku = models.CharField(max_length=60, unique=True)
     image_url = models.URLField(max_length=500)
     additional_images = models.JSONField(default=list, blank=True)
+    video = models.FileField(
+    upload_to="products/videos/",
+    blank=True,
+    null=True,
+
+    )
     is_active = models.BooleanField(default=True)
     is_featured = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
