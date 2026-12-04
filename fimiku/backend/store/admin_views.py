@@ -12,7 +12,6 @@ from rest_framework.parsers import (
     FormParser,
 )
 
-from django.db.models import Sum
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
@@ -61,44 +60,33 @@ class AdminTokenObtainPairView(TokenObtainPairView):
 
 # =========================================================
 # ADMIN DASHBOARD STATISTICS
+# PRE-LAUNCH DISPLAY
 # =========================================================
 
 @api_view(["GET"])
 @permission_classes([IsAdminUser])
 def admin_dashboard_stats(request):
 
-    total_orders = Order.objects.count()
+    # -----------------------------------------------------
+    # PRE-LAUNCH ORDER AND REVENUE VALUES
+    # -----------------------------------------------------
+    # The website has not officially launched.
+    # Do not display historical/demo order statistics.
+    # Existing database records are NOT deleted.
+    # -----------------------------------------------------
 
-    successful_orders = Order.objects.filter(
-        payment_status="PAID"
-    )
+    total_orders = 0
+    total_revenue = 0
 
-    total_revenue = (
-        successful_orders.aggregate(
-            Sum("total_amount")
-        )["total_amount__sum"]
-        or 0
-    )
+    pending_orders = 0
+    processing_orders = 0
+    shipped_orders = 0
+    delivered_orders = 0
+    cancelled_orders = 0
 
-    pending_orders = Order.objects.filter(
-        order_status="PENDING"
-    ).count()
-
-    processing_orders = Order.objects.filter(
-        order_status="PROCESSING"
-    ).count()
-
-    shipped_orders = Order.objects.filter(
-        order_status="SHIPPED"
-    ).count()
-
-    delivered_orders = Order.objects.filter(
-        order_status="DELIVERED"
-    ).count()
-
-    cancelled_orders = Order.objects.filter(
-        order_status="CANCELLED"
-    ).count()
+    # -----------------------------------------------------
+    # ACTUAL DATABASE INVENTORY STATISTICS
+    # -----------------------------------------------------
 
     total_products = Product.objects.count()
 
@@ -108,10 +96,16 @@ def admin_dashboard_stats(request):
         stock__lte=10
     ).count()
 
+    # -----------------------------------------------------
+    # DASHBOARD RESPONSE
+    # -----------------------------------------------------
+
     return Response({
+
         "revenue": {
             "total": float(total_revenue)
         },
+
         "orders": {
             "total": total_orders,
             "pending": pending_orders,
@@ -120,11 +114,13 @@ def admin_dashboard_stats(request):
             "delivered": delivered_orders,
             "cancelled": cancelled_orders,
         },
+
         "inventory": {
             "total_products": total_products,
             "total_categories": total_categories,
             "low_stock": low_stock_products,
         }
+
     })
 
 
@@ -250,7 +246,8 @@ class AdminProductListCreateView(generics.ListCreateAPIView):
 
     permission_classes = [IsAdminUser]
 
-    # Supports normal JSON data and file uploads
+    # Supports JSON data and multipart file uploads.
+    # Required for product video uploads.
     parser_classes = [
         JSONParser,
         MultiPartParser,
@@ -259,7 +256,7 @@ class AdminProductListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
 
-        # Admin can see active AND inactive products
+        # Admin can see active AND inactive products.
         return Product.objects.all().order_by("-created_at")
 
 
@@ -269,7 +266,7 @@ class AdminProductDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     permission_classes = [IsAdminUser]
 
-    # Supports video uploads when editing existing products
+    # Supports video uploads when editing products.
     parser_classes = [
         JSONParser,
         MultiPartParser,
