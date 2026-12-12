@@ -39,6 +39,21 @@ from .mongo_client import (
     sync_user_to_mongo
 )
 from .shiprocket_service import try_create_shiprocket_order
+
+
+def remove_checked_out_cart_items(request):
+    """Delete only cart rows explicitly selected for cart checkout."""
+    item_ids = request.data.get("cart_item_ids") or []
+    if not isinstance(item_ids, (list, tuple)) or not item_ids:
+        return
+    session_key = request.headers.get("X-Session-Key") or request.data.get("session_key")
+    if not session_key:
+        return
+    CartItem.objects.filter(
+        id__in=item_ids,
+        cart__session_key=session_key
+    ).delete()
+
 # =========================================================
 # AUTHENTICATION VIEWS
 # =========================================================
@@ -912,13 +927,8 @@ class CreateCODOrderView(views.APIView):
                 product.save(
                     update_fields=['stock']
                 )
-            session_key = request.headers.get(
-                'X-Session-Key'
-            )
-            if session_key:
-                Cart.objects.filter(
-                    session_key=session_key
-                ).delete()
+            # Buy Now omits cart_item_ids; normal cart remains untouched.
+            remove_checked_out_cart_items(request)
             try:
                 sync_order_to_mongo(
                     order
@@ -1029,10 +1039,13 @@ class VerifyPaymentView(views.APIView):
         # -------------------------------------------------
         # VERIFY RAZORPAY PAYMENT
         # -------------------------------------------------
-        if (
-            not is_sandbox_mock
-            and razorpay_signature
-        ):
+        if not is_sandbox_mock and not razorpay_signature:
+            return Response(
+                {'error': 'Razorpay payment signature is required.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if not is_sandbox_mock:
             try:
                 client = razorpay.Client(
                     auth=(
@@ -1065,33 +1078,30 @@ class VerifyPaymentView(views.APIView):
         # -------------------------------------------------
         # MARK ORDER AS PAID
         # -------------------------------------------------
+        already_paid = order.payment_status == 'PAID'
+
         order.payment_status = 'PAID'
         order.order_status = 'PROCESSING'
-        order.razorpay_payment_id = (
-            razorpay_payment_id
-        )
-        order.save()
-        # -------------------------------------------------
-        # DEDUCT INVENTORY
-        # -------------------------------------------------
-        for item in order.items.all():
-            if item.product:
-                item.product.stock = max(
-                    0,
-                    item.product.stock -
-                    item.quantity
-                )
-                item.product.save()
+        order.razorpay_payment_id = razorpay_payment_id
+        order.save(update_fields=[
+            'payment_status',
+            'order_status',
+            'razorpay_payment_id'
+        ])
+
+        # Deduct stock only once, even if verification is retried.
+        if not already_paid:
+            for item in order.items.all():
+                if item.product:
+                    item.product.stock = max(
+                        0, item.product.stock - item.quantity
+                    )
+                    item.product.save(update_fields=['stock'])
         # -------------------------------------------------
         # CLEAR GUEST CART
         # -------------------------------------------------
-        session_key = request.headers.get(
-            'X-Session-Key'
-        )
-        if session_key:
-            Cart.objects.filter(
-                session_key=session_key
-            ).delete()
+        # Remove only selected cart rows; Buy Now leaves the cart untouched.
+        remove_checked_out_cart_items(request)
         # -------------------------------------------------
         # SYNC ORDER TO MONGODB
         # -------------------------------------------------

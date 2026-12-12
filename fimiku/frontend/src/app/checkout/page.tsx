@@ -30,6 +30,7 @@ type PaymentMethod =
 
 export default function CheckoutPage() {
   const { cart, fetchCart, showToast } = useCart();
+  const [buyNowItem, setBuyNowItem] = useState<any | null>(null);
   const { user } = useAuth();
 
   const [form, setForm] = useState({
@@ -55,6 +56,35 @@ export default function CheckoutPage() {
     useState<any | null>(null);
 
   useEffect(() => {
+    // Buy Now is a one-item checkout and must never be merged into the cart.
+    const isBuyNowCheckout = new URLSearchParams(window.location.search).get('mode') === 'buy-now';
+    const savedBuyNow = isBuyNowCheckout
+      ? sessionStorage.getItem('fimiku_buy_now')
+      : null;
+
+    // A normal /checkout visit must never reuse an abandoned Buy Now selection.
+    if (!isBuyNowCheckout) {
+      sessionStorage.removeItem('fimiku_buy_now');
+    }
+
+    if (savedBuyNow) {
+      try {
+        const parsed = JSON.parse(savedBuyNow);
+        if (parsed?.product?.id && Number(parsed.quantity) > 0) {
+          setBuyNowItem({
+            product: parsed.product,
+            quantity: Number(parsed.quantity),
+            subtotal:
+              Number(parsed.product.final_price ?? parsed.product.discount_price ?? parsed.product.price ?? 0) * Number(parsed.quantity),
+          });
+        } else {
+          sessionStorage.removeItem('fimiku_buy_now');
+        }
+      } catch {
+        sessionStorage.removeItem('fimiku_buy_now');
+      }
+    }
+
     if (user) {
       setForm((prev) => ({
         ...prev,
@@ -77,12 +107,18 @@ export default function CheckoutPage() {
     }
   }, [user]);
 
+  const checkoutItems = buyNowItem ? [buyNowItem] : cart.items;
+  const checkoutSubtotal = buyNowItem
+    ? Number(buyNowItem.subtotal || 0)
+    : Number(cart.total || 0);
+  const cartItemIds = buyNowItem ? [] : cart.items.map((item) => item.id);
+
   const discountAmount =
     discountInfo?.discount_amount || 0;
 
   const finalAmount = Math.max(
     0,
-    Number(cart.total || 0) - Number(discountAmount || 0)
+    checkoutSubtotal - Number(discountAmount || 0)
   );
 
   const handleChange = (
@@ -159,6 +195,9 @@ export default function CheckoutPage() {
       );
 
     setOrderComplete(completeData);
+    if (buyNowItem) {
+      sessionStorage.removeItem('fimiku_buy_now');
+    }
 
     localStorage.removeItem(
       'fimiku_discount'
@@ -211,6 +250,7 @@ export default function CheckoutPage() {
               `pay_test_${Date.now()}`,
             razorpay_signature:
               'test_signature_mock',
+            ...(buyNowItem ? {} : { cart_item_ids: cartItemIds }),
           }
         );
 
@@ -352,6 +392,7 @@ export default function CheckoutPage() {
 
                 razorpay_signature:
                   response.razorpay_signature,
+                ...(buyNowItem ? {} : { cart_item_ids: cartItemIds }),
               }
             );
 
@@ -447,7 +488,7 @@ export default function CheckoutPage() {
   ) => {
     e.preventDefault();
 
-    if (cart.items.length === 0) {
+    if (checkoutItems.length === 0) {
       showToast(
         '⚠️ Your shopping bag is empty.'
       );
@@ -462,7 +503,7 @@ export default function CheckoutPage() {
       // -------------------------------------------------
 
       const orderItems =
-        cart.items.map((item) => ({
+        checkoutItems.map((item) => ({
           product_id:
             item.product.id,
 
@@ -487,6 +528,9 @@ export default function CheckoutPage() {
           discountAmount,
 
         items: orderItems,
+        // Backend removes only these cart rows after successful cart checkout.
+        // Buy Now intentionally sends an empty list and leaves the bag untouched.
+        cart_item_ids: buyNowItem ? [] : cartItemIds,
       };
 
       // -------------------------------------------------
@@ -1082,7 +1126,7 @@ export default function CheckoutPage() {
 
           <div className="divide-y divide-fimiku-lightBorder max-h-52 overflow-y-auto text-xs text-fimiku-secondaryText">
 
-            {cart.items.map(
+            {checkoutItems.map(
               (item) => (
 
                 <div
@@ -1118,7 +1162,7 @@ export default function CheckoutPage() {
               </span>
 
               <span className="font-semibold text-fimiku-darkText">
-                ₹{cart.total}
+                ₹{checkoutSubtotal}
               </span>
 
             </div>
@@ -1424,7 +1468,7 @@ export default function CheckoutPage() {
             type="submit"
             disabled={
               loading ||
-              cart.items.length === 0
+              checkoutItems.length === 0
             }
             className="w-full py-3.5 bg-fimiku-cta hover:bg-fimiku-primary text-white font-semibold text-xs sm:text-sm rounded-full transition-all duration-300 shadow-md hover:shadow-lg hover:-translate-y-1 active:translate-y-0 active:scale-[0.98] disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-md flex items-center justify-center gap-2"
           >
