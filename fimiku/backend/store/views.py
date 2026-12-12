@@ -1221,37 +1221,44 @@ class ReviewCreateView(views.APIView):
             ).data,
             status=status.HTTP_201_CREATED
         )
+
 # =========================================================
 # AI ASSISTANT
 # =========================================================
+
 class AIAssistantView(views.APIView):
-    permission_classes = [
-        permissions.AllowAny
-    ]
+    permission_classes = [permissions.AllowAny]
+
     def post(self, request):
-        prompt = request.data.get(
-            'prompt',
-            ''
-        ).strip()
-        if not prompt:
+        prompt = request.data.get("prompt", "")
+
+        if not isinstance(prompt, str) or not prompt.strip():
             return Response(
-                {
-                    'error':
-                        'Question prompt is required.'
-                },
-                status=status.HTTP_400_BAD_REQUEST
+                {"error": "Please enter a question."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
-        response_text = (
-            query_fimiku_assistant(
-                prompt
+
+        if len(prompt) > 4000:
+            return Response(
+                {"error": "Your question is too long. Please shorten it."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
+
+        history = request.data.get("history", [])
+
+        if not isinstance(history, list):
+            history = []
+
+        reply = query_fimiku_assistant(
+            user_prompt=prompt.strip(),
+            conversation_history=history,
         )
+
         return Response(
-            {
-                'reply':
-                    response_text
-            }
+            {"reply": reply},
+            status=status.HTTP_200_OK,
         )
+
 # =========================================================
 # ADMIN QUICK STATS
 # =========================================================
