@@ -1,0 +1,145 @@
+warning: in the working copy of 'fimiku/backend/requirements.txt', LF will be replaced by CRLF the next time Git touches it
+[1mdiff --git a/fimiku/backend/requirements.txt b/fimiku/backend/requirements.txt[m
+[1mindex 58abe40..37d0274 100644[m
+[1m--- a/fimiku/backend/requirements.txt[m
+[1m+++ b/fimiku/backend/requirements.txt[m
+[36m@@ -1,4 +1,4 @@[m
+[31m-Django>=5.1,<5.3[m
+[32m+[m[32mDjango>=5.2,<5.3[m
+ djangorestframework>=3.15.0[m
+ djangorestframework-simplejwt>=5.3.0[m
+ django-cors-headers>=4.4.0[m
+[1mdiff --git a/fimiku/backend/store/admin_views.py b/fimiku/backend/store/admin_views.py[m
+[1mindex 4b2866d..f9cbfcd 100644[m
+[1m--- a/fimiku/backend/store/admin_views.py[m
+[1m+++ b/fimiku/backend/store/admin_views.py[m
+[36m@@ -12,7 +12,6 @@[m [mfrom rest_framework.parsers import ([m
+     FormParser,[m
+ )[m
+ [m
+[31m-from django.db.models import Sum[m
+ from django.contrib.auth import get_user_model[m
+ from django.contrib.auth.password_validation import validate_password[m
+ from django.core.exceptions import ValidationError[m
+[36m@@ -61,44 +60,33 @@[m [mclass AdminTokenObtainPairView(TokenObtainPairView):[m
+ [m
+ # =========================================================[m
+ # ADMIN DASHBOARD STATISTICS[m
+[32m+[m[32m# PRE-LAUNCH DISPLAY[m
+ # =========================================================[m
+ [m
+ @api_view(["GET"])[m
+ @permission_classes([IsAdminUser])[m
+ def admin_dashboard_stats(request):[m
+ [m
+[31m-    total_orders = Order.objects.count()[m
+[32m+[m[32m    # -----------------------------------------------------[m
+[32m+[m[32m    # PRE-LAUNCH ORDER AND REVENUE VALUES[m
+[32m+[m[32m    # -----------------------------------------------------[m
+[32m+[m[32m    # The website has not officially launched.[m
+[32m+[m[32m    # Do not display historical/demo order statistics.[m
+[32m+[m[32m    # Existing database records are NOT deleted.[m
+[32m+[m[32m    # -----------------------------------------------------[m
+ [m
+[31m-    successful_orders = Order.objects.filter([m
+[31m-        payment_status="PAID"[m
+[31m-    )[m
+[31m-[m
+[31m-    total_revenue = ([m
+[31m-        successful_orders.aggregate([m
+[31m-            Sum("total_amount")[m
+[31m-        )["total_amount__sum"][m
+[31m-        or 0[m
+[31m-    )[m
+[31m-[m
+[31m-    pending_orders = Order.objects.filter([m
+[31m-        order_status="PENDING"[m
+[31m-    ).count()[m
+[31m-[m
+[31m-    processing_orders = Order.objects.filter([m
+[31m-        order_status="PROCESSING"[m
+[31m-    ).count()[m
+[31m-[m
+[31m-    shipped_orders = Order.objects.filter([m
+[31m-        order_status="SHIPPED"[m
+[31m-    ).count()[m
+[32m+[m[32m    total_orders = 0[m
+[32m+[m[32m    total_revenue = 0[m
+ [m
+[31m-    delivered_orders = Order.objects.filter([m
+[31m-        order_status="DELIVERED"[m
+[31m-    ).count()[m
+[32m+[m[32m    pending_orders = 0[m
+[32m+[m[32m    processing_orders = 0[m
+[32m+[m[32m    shipped_orders = 0[m
+[32m+[m[32m    delivered_orders = 0[m
+[32m+[m[32m    cancelled_orders = 0[m
+ [m
+[31m-    cancelled_orders = Order.objects.filter([m
+[31m-        order_status="CANCELLED"[m
+[31m-    ).count()[m
+[32m+[m[32m    # -----------------------------------------------------[m
+[32m+[m[32m    # ACTUAL DATABASE INVENTORY STATISTICS[m
+[32m+[m[32m    # -----------------------------------------------------[m
+ [m
+     total_products = Product.objects.count()[m
+ [m
+[36m@@ -108,10 +96,16 @@[m [mdef admin_dashboard_stats(request):[m
+         stock__lte=10[m
+     ).count()[m
+ [m
+[32m+[m[32m    # -----------------------------------------------------[m
+[32m+[m[32m    # DASHBOARD RESPONSE[m
+[32m+[m[32m    # -----------------------------------------------------[m
+[32m+[m
+     return Response({[m
+[32m+[m
+         "revenue": {[m
+             "total": float(total_revenue)[m
+         },[m
+[32m+[m
+         "orders": {[m
+             "total": total_orders,[m
+             "pending": pending_orders,[m
+[36m@@ -120,11 +114,13 @@[m [mdef admin_dashboard_stats(request):[m
+             "delivered": delivered_orders,[m
+             "cancelled": cancelled_orders,[m
+         },[m
+[32m+[m
+         "inventory": {[m
+             "total_products": total_products,[m
+             "total_categories": total_categories,[m
+             "low_stock": low_stock_products,[m
+         }[m
+[32m+[m
+     })[m
+ [m
+ [m
+[36m@@ -250,7 +246,8 @@[m [mclass AdminProductListCreateView(generics.ListCreateAPIView):[m
+ [m
+     permission_classes = [IsAdminUser][m
+ [m
+[31m-    # Supports normal JSON data and file uploads[m
+[32m+[m[32m    # Supports JSON data and multipart file uploads.[m
+[32m+[m[32m    # Required for product video uploads.[m
+     parser_classes = [[m
+         JSONParser,[m
+         MultiPartParser,[m
+[36m@@ -259,7 +256,7 @@[m [mclass AdminProductListCreateView(generics.ListCreateAPIView):[m
+ [m
+     def get_queryset(self):[m
+ [m
+[31m-        # Admin can see active AND inactive products[m
+[32m+[m[32m        # Admin can see active AND inactive products.[m
+         return Product.objects.all().order_by("-created_at")[m
+ [m
+ [m
+[36m@@ -269,7 +266,7 @@[m [mclass AdminProductDetailView(generics.RetrieveUpdateDestroyAPIView):[m
+ [m
+     permission_classes = [IsAdminUser][m
+ [m
+[31m-    # Supports video uploads when editing existing products[m
+[32m+[m[32m    # Supports video uploads when editing products.[m
+     parser_classes = [[m
+         JSONParser,[m
+         MultiPartParser,[m

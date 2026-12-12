@@ -1,6 +1,9 @@
 /**
  * Fimiku product image helpers.
  * Images are served from frontend/public/products/.
+ *
+ * Local product galleries are kept first, followed by any extra images
+ * returned by the API. Duplicate URLs are removed.
  */
 
 function cleanImageUrl(value: unknown): string | null {
@@ -63,8 +66,7 @@ const LOCAL_GALLERIES: Record<string, string[]> = {
     '/products/bath-toy-collection.webp',
   ],
 
-  // Pet Teether: existing blue bone image and additional views.
-  // Only use image files that currently exist.
+  // Keep only paths that exist in frontend/public/products/.
   petTeether: [
     '/products/blue-textured-bone-teether.webp',
     '/products/pet-teether-main.jpg',
@@ -72,7 +74,6 @@ const LOCAL_GALLERIES: Record<string, string[]> = {
     '/products/pet-teether-lifestyle.jpg',
   ],
 
-  // Baby Teether: star-shaped product images.
   babyTeether: [
     '/products/baby-teether-main.jpg',
     '/products/baby-teether-angle.jpg',
@@ -150,10 +151,21 @@ function getLocalGallery(product: any): string[] | null {
   return null;
 }
 
+function getApiGalleryImages(product: any): string[] {
+  return [
+    ...extractImageUrls(product?.additional_images),
+    ...extractImageUrls(product?.gallery_images),
+    ...extractImageUrls(product?.image_urls),
+    ...extractImageUrls(product?.images),
+  ];
+}
+
 export function getProductImage(product: any): string {
   const gallery = getLocalGallery(product);
 
-  if (gallery !== null) return gallery[0];
+  if (gallery !== null && gallery.length > 0) {
+    return gallery[0];
+  }
 
   const slug = String(product?.slug ?? '').toLowerCase().trim();
   const name = String(product?.name ?? '').toLowerCase().trim();
@@ -203,21 +215,16 @@ export function getProductImage(product: any): string {
 }
 
 export function getProductGallery(product: any): string[] {
-  const gallery = getLocalGallery(product);
+  const localGallery = getLocalGallery(product);
 
-  if (gallery !== null) {
-    // Array.from avoids the Set spread TypeScript build error.
-    return Array.from(new Set(gallery)).slice(0, 5);
+  // For products with a curated local gallery, use only that gallery.
+  // Mixing local and API copies can show the same product photo twice.
+  if (localGallery !== null && localGallery.length > 0) {
+    return Array.from(new Set(localGallery)).slice(0, 8);
   }
 
   const mainImage = getProductImage(product);
+  const apiImages = getApiGalleryImages(product);
 
-  const extraImages = [
-    ...extractImageUrls(product?.additional_images),
-    ...extractImageUrls(product?.gallery_images),
-    ...extractImageUrls(product?.image_urls),
-    ...extractImageUrls(product?.images),
-  ];
-
-  return Array.from(new Set([mainImage, ...extraImages])).slice(0, 4);
+  return Array.from(new Set([mainImage, ...apiImages].filter(Boolean))).slice(0, 8);
 }
