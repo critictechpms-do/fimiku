@@ -1,3 +1,4 @@
+
 /**
  * Fimiku product image helpers.
  * Images are served from frontend/public/products/.
@@ -66,12 +67,10 @@ const LOCAL_GALLERIES: Record<string, string[]> = {
     '/products/bath-toy-collection.webp',
   ],
 
-  // Keep only paths that exist in frontend/public/products/.
+  // Pet Teether: star-shaped silicone toy only.
   petTeether: [
-    '/products/blue-textured-bone-teether.webp',
-    '/products/pet-teether-main.jpg',
-    '/products/pet-teether-angle.jpg',
-    '/products/pet-teether-lifestyle.jpg',
+    '/products/pet-teether-yellow-blue.png',
+    '/products/pet-teether-dog.png',
   ],
 
   babyTeether: [
@@ -226,5 +225,7 @@ export function getProductGallery(product: any): string[] {
   const mainImage = getProductImage(product);
   const apiImages = getApiGalleryImages(product);
 
-  return Array.from(new Set([mainImage, ...apiImages].filter(Boolean))).slice(0, 8);
+  return Array.from(
+    new Set([mainImage, ...apiImages].filter(Boolean))
+  ).slice(0, 8);
 }
