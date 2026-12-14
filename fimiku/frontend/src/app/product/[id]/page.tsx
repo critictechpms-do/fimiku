@@ -187,8 +187,12 @@ const FEEDING_SET_IMAGES = [
 const PET_TEETHER_IMAGES = [
   '/products/pet-teether-yellow-blue.png',
   '/products/pet-teether-dog.png',
-  '/products/pet-teether-blue.png',
 ];
+
+/* Video poster frames extracted from the actual product videos. */
+function getProductVideoPoster(videoUrl: string): string {
+  return videoUrl.replace(/\.mp4$/i, '-poster.jpg');
+}
 
 /* =========================================================
    PRODUCT DETAIL PAGE
@@ -572,16 +576,18 @@ export default function ProductDetailPage({
                     : 'border-fimiku-lightBorder hover:border-fimiku-primary'
                 }`}
               >
-                <span className="absolute inset-0 flex flex-col items-center justify-center gap-1">
-
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-gray-900 text-sm">
+                <img
+                  src={getProductVideoPoster(productVideo)}
+                  alt={`${product.name} video preview`}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+                <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/20">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-gray-900 text-sm shadow">
                     ▶
                   </span>
-
-                  <span className="text-[9px] font-semibold tracking-wide">
+                  <span className="text-[9px] font-semibold tracking-wide text-white drop-shadow">
                     VIDEO
                   </span>
-
                 </span>
               </button>
             )}
@@ -597,9 +603,13 @@ export default function ProductDetailPage({
               <video
                 key={productVideo}
                 src={productVideo}
+                poster={getProductVideoPoster(productVideo)}
                 controls
+                controlsList="nodownload noplaybackrate"
+                disablePictureInPicture
                 playsInline
                 preload="metadata"
+                onContextMenu={(event) => event.preventDefault()}
                 className="h-full w-full bg-black object-contain"
               >
                 Your browser does not support the product video.
