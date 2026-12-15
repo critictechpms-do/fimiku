@@ -58,7 +58,11 @@ export default function ContactPage() {
             </h3>
 
             <p className="text-[11px] text-fimiku-secondaryText leading-relaxed">
-              123 Playland Avenue, Chennai, Tamil Nadu, 600001
+              No. 7, Plot No. 74,<br />
+              Sri Parthasarathy Nagar,<br />
+              Vilangadupakkam Village,<br />
+              Chennai - 600052,<br />
+              Tamil Nadu, India.
             </p>
           </div>
 
@@ -72,9 +76,12 @@ export default function ContactPage() {
               Email Us
             </h3>
 
-            <p className="text-[11px] text-fimiku-secondaryText">
-              support@fimiku.in
-            </p>
+            <a
+              href="mailto:info@fimiku.com"
+              className="text-[11px] text-fimiku-secondaryText hover:text-fimiku-primary transition"
+            >
+              info@fimiku.com
+            </a>
           </div>
 
           {/* Call Us */}
@@ -87,9 +94,12 @@ export default function ContactPage() {
               Call Us
             </h3>
 
-            <p className="text-[11px] text-fimiku-secondaryText">
-              +91 98765 43210
-            </p>
+            <a
+              href="tel:+919944391984"
+              className="text-[11px] text-fimiku-secondaryText hover:text-fimiku-primary transition"
+            >
+              +91 99443 91984
+            </a>
 
             <p className="text-[10px] text-fimiku-grayText">
               (Mon - Sat, 9 AM - 6 PM)
@@ -169,7 +179,7 @@ export default function ContactPage() {
                   onChange={(e) =>
                     setFormData({ ...formData, phone: e.target.value })
                   }
-                  placeholder="9876543210"
+                  placeholder="+91 99443 91984"
                   className="w-full px-4 py-3 rounded-2xl bg-fimiku-softLavender border border-fimiku-lightBorder focus:outline-none focus:border-fimiku-primary focus:ring-2 focus:ring-fimiku-primary/10 text-fimiku-darkText transition-all duration-300"
                 />
               </div>

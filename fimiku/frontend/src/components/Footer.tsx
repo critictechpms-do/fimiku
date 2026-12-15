@@ -25,7 +25,9 @@ export default function Footer() {
 
         {/* Quick Links */}
         <div className="space-y-3">
-          <h4 className="font-semibold text-xs uppercase tracking-wider text-fimiku-darkText">Quick Links</h4>
+          <h4 className="font-semibold text-xs uppercase tracking-wider text-fimiku-darkText">
+            Quick Links
+          </h4>
           <ul className="space-y-2 text-xs text-fimiku-secondaryText">
             <li><Link href="/" className="hover:text-fimiku-primary transition">Home</Link></li>
             <li><Link href="/shop" className="hover:text-fimiku-primary transition">All Toys</Link></li>
@@ -36,7 +38,9 @@ export default function Footer() {
 
         {/* Categories */}
         <div className="space-y-3">
-          <h4 className="font-semibold text-xs uppercase tracking-wider text-fimiku-darkText">Categories</h4>
+          <h4 className="font-semibold text-xs uppercase tracking-wider text-fimiku-darkText">
+            Categories
+          </h4>
           <ul className="space-y-2 text-xs text-fimiku-secondaryText">
             <li><Link href="/shop?category=teethers" className="hover:text-fimiku-primary transition">Teething Toys</Link></li>
             <li><Link href="/shop?category=bath" className="hover:text-fimiku-primary transition">Bath Toys</Link></li>
@@ -48,7 +52,9 @@ export default function Footer() {
 
         {/* Support & Contact */}
         <div className="space-y-3">
-          <h4 className="font-semibold text-xs uppercase tracking-wider text-fimiku-darkText">Support</h4>
+          <h4 className="font-semibold text-xs uppercase tracking-wider text-fimiku-darkText">
+            Support
+          </h4>
           <ul className="space-y-2 text-xs text-fimiku-secondaryText">
             <li><Link href="/about" className="hover:text-fimiku-primary transition">Terms & Conditions</Link></li>
             <li><Link href="/about" className="hover:text-fimiku-primary transition">Privacy Policy</Link></li>
@@ -56,24 +62,42 @@ export default function Footer() {
             <li><Link href="/about" className="hover:text-fimiku-primary transition">Shipping Policy</Link></li>
           </ul>
 
-          <div className="pt-2 space-y-1.5 text-xs text-fimiku-secondaryText border-t border-fimiku-lightBorder/80">
-            <div className="flex items-center gap-2">
-              <Mail className="w-3.5 h-3.5 text-fimiku-cta" />
-              <span>support@fimiku.com</span>
+          {/* Updated Official Contact Details */}
+          <div className="pt-2 space-y-2 text-xs text-fimiku-secondaryText border-t border-fimiku-lightBorder/80">
+
+            <a
+              href="mailto:info@fimiku.com"
+              className="flex items-center gap-2 hover:text-fimiku-primary transition"
+            >
+              <Mail className="w-3.5 h-3.5 text-fimiku-cta shrink-0" />
+              <span>info@fimiku.com</span>
+            </a>
+
+            <a
+              href="tel:+919944391984"
+              className="flex items-center gap-2 hover:text-fimiku-primary transition"
+            >
+              <Phone className="w-3.5 h-3.5 text-fimiku-cta shrink-0" />
+              <span>+91 99443 91984</span>
+            </a>
+
+            <div className="flex items-start gap-2">
+              <MapPin className="w-3.5 h-3.5 text-fimiku-cta shrink-0 mt-0.5" />
+              <span>
+                No. 7, Plot No. 74,<br />
+                Sri Parthasarathy Nagar,<br />
+                Vilangadupakkam Village,<br />
+                Chennai - 600052,<br />
+                Tamil Nadu, India.
+              </span>
             </div>
-            <div className="flex items-center gap-2">
-              <Phone className="w-3.5 h-3.5 text-fimiku-cta" />
-              <span>+91 98765 43210</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <MapPin className="w-3.5 h-3.5 text-fimiku-cta" />
-              <span>Chennai, Tamil Nadu, India</span>
-            </div>
+
           </div>
         </div>
 
       </div>
 
+      {/* Copyright */}
       <div className="max-w-7xl 2xl:max-w-[1720px] 3xl:max-w-[1840px] mx-auto px-6 2xl:px-10 mt-12 pt-6 border-t border-fimiku-lightBorder flex flex-col sm:flex-row justify-between items-center text-xs text-fimiku-grayText gap-4">
         <p>© 2026 Fimiku. All rights reserved.</p>
         <p className="flex items-center gap-1">
