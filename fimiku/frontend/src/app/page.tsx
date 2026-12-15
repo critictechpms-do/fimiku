@@ -23,6 +23,7 @@ import { getProductImage } from '@/lib/productImages';
 import { ProductType, useCart } from '@/context/CartContext';
 import ProductGifSlider from '@/components/ProductGifSlider';
 
+
 const img = (name: string) => `/images/fimiku/${name}`;
 
 const categories = [
