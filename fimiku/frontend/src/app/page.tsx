@@ -21,6 +21,7 @@ import {
 import { api } from '@/lib/api';
 import { getProductImage } from '@/lib/productImages';
 import { ProductType, useCart } from '@/context/CartContext';
+import ProductGifSlider from '@/components/ProductGifSlider';
 
 const img = (name: string) => `/images/fimiku/${name}`;
 
@@ -206,6 +207,9 @@ export default function HomePage() {
           ))}
         </div>
       </section>
+
+      {/* Product video GIF slider */}
+      <ProductGifSlider />
 
       {/* Best sellers */}
       <section id="bestsellers" className="mx-auto max-w-[1320px] px-3 py-8 sm:px-5 lg:px-8">
