@@ -38,7 +38,9 @@ export default function AIAssistantModal({
 
   useEffect(() => {
     if (isOpen) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      messagesEndRef.current?.scrollIntoView({
+        behavior: 'smooth',
+      });
     }
   }, [messages, isOpen, loading]);
 
@@ -49,9 +51,8 @@ export default function AIAssistantModal({
 
     if (!userText || loading) return;
 
-    // Preserve the conversation before adding the latest message.
     const previousHistory = messages
-      .slice(-12)
+      .slice(-10)
       .map((message) => ({
         role: message.sender === 'user' ? 'user' : 'assistant',
         content: message.text,
@@ -66,31 +67,69 @@ export default function AIAssistantModal({
     setLoading(true);
 
     try {
-      const res = await api.post('/ai/assistant/', {
-        prompt: userText,
-        history: previousHistory,
-      });
+      const res = await api.post(
+        '/ai/assistant/',
+        {
+          prompt: userText,
+          history: previousHistory,
+        },
+        {
+          timeout: 30000,
+        }
+      );
 
       const reply = res.data?.reply;
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          sender: 'ai',
-          text:
-            typeof reply === 'string' && reply.trim()
-              ? reply
-              : "I couldn't generate a response. Please try again.",
-        },
-      ]);
-    } catch (error) {
-      console.error('Fimiku AI request failed:', error);
+      if (typeof reply !== 'string' || !reply.trim()) {
+        throw new Error('The AI returned an empty response.');
+      }
 
       setMessages((prev) => [
         ...prev,
         {
           sender: 'ai',
-          text: "I'm having trouble connecting right now. Please check your internet connection and try again.",
+          text: reply.trim(),
+        },
+      ]);
+    } catch (error: unknown) {
+      console.error('Fimiku AI request failed:', error);
+
+      let errorMessage =
+        'Fimiku AI is temporarily unavailable. Please try again in a moment.';
+
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'response' in error
+      ) {
+        const response = (
+          error as {
+            response?: {
+              data?: {
+                error?: string;
+                detail?: string;
+              };
+            };
+          }
+        ).response;
+
+        errorMessage =
+          response?.data?.error ||
+          response?.data?.detail ||
+          errorMessage;
+      } else if (
+        error instanceof Error &&
+        error.message.toLowerCase().includes('timeout')
+      ) {
+        errorMessage =
+          'The AI is taking longer than expected. Please try again.';
+      }
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          sender: 'ai',
+          text: errorMessage,
         },
       ]);
     } finally {

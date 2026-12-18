@@ -2,8 +2,7 @@
 /** @type {import('next').NextConfig} */
 
 const BACKEND_URL =
-  process.env.NEXT_PUBLIC_API_URL ||
-  "https://fimiku-backend-a47d9f8f69d7.herokuapp.com";
+  process.env.BACKEND_URL || "http://127.0.0.1:8000";
 
 const nextConfig = {
   skipTrailingSlashRedirect: true,
@@ -23,7 +22,6 @@ const nextConfig = {
 
   async rewrites() {
     return [
-      // Django API
       {
         source: "/api/:path*/",
         destination: `${BACKEND_URL}/api/:path*/`,
@@ -32,8 +30,6 @@ const nextConfig = {
         source: "/api/:path*",
         destination: `${BACKEND_URL}/api/:path*`,
       },
-
-      // Django static files (admin CSS and JavaScript)
       {
         source: "/static/:path*",
         destination: `${BACKEND_URL}/static/:path*`,

@@ -37,11 +37,25 @@ CSRF_TRUSTED_ORIGINS = [
     if origin.strip()
 ]
 
+
 # Secure cookies in production HTTPS
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_PROXY_SSL_HEADER = (
+        "HTTP_X_FORWARDED_PROTO",
+        "https"
+    )
+
+
+# ==========================================
+# DATABASE CONFIGURATION
+# ==========================================
+
+DB_ENGINE = os.getenv(
+    "DB_ENGINE",
+    "sqlite"
+).strip().lower()
 
 
 # ==========================================
@@ -106,14 +120,15 @@ WSGI_APPLICATION = "fimiku_core.wsgi.application"
 
 
 # ==========================================
-# DATABASE CONFIGURATION
+# DATABASE CONNECTION
 # ==========================================
-
-DB_ENGINE = os.getenv("DB_ENGINE", "sqlite").strip().lower()
 
 if DB_ENGINE == "mongodb":
 
-    MONGODB_URI = os.getenv("MONGODB_URI", "").strip()
+    MONGODB_URI = os.getenv(
+        "MONGODB_URI",
+        ""
+    ).strip()
 
     if not MONGODB_URI:
         raise RuntimeError(
@@ -127,6 +142,10 @@ if DB_ENGINE == "mongodb":
         }
     }
 
+    DEFAULT_AUTO_FIELD = (
+        "django_mongodb_backend.fields.ObjectIdAutoField"
+    )
+
 elif DB_ENGINE == "sqlite":
 
     DATABASES = {
@@ -135,6 +154,8 @@ elif DB_ENGINE == "sqlite":
             "NAME": BASE_DIR / "db.sqlite3",
         }
     }
+
+    DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 else:
     raise RuntimeError(
@@ -193,8 +214,6 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
-
-DEFAULT_AUTO_FIELD = "django_mongodb_backend.fields.ObjectIdAutoField"
 
 
 # ==========================================
@@ -260,20 +279,37 @@ CORS_ALLOW_HEADERS = [
 # THIRD-PARTY API CONFIGURATION
 # ==========================================
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_API_KEY = os.getenv(
+    "GEMINI_API_KEY",
+    ""
+).strip()
 
-RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
-RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
+RAZORPAY_KEY_ID = os.getenv(
+    "RAZORPAY_KEY_ID",
+    ""
+).strip()
+
+RAZORPAY_KEY_SECRET = os.getenv(
+    "RAZORPAY_KEY_SECRET",
+    ""
+).strip()
 
 
 # ==========================================
 # SHIPROCKET CONFIGURATION
 # ==========================================
 
-SHIPROCKET_EMAIL = os.getenv("SHIPROCKET_EMAIL", "")
-SHIPROCKET_PASSWORD = os.getenv("SHIPROCKET_PASSWORD", "")
+SHIPROCKET_EMAIL = os.getenv(
+    "SHIPROCKET_EMAIL",
+    ""
+).strip()
+
+SHIPROCKET_PASSWORD = os.getenv(
+    "SHIPROCKET_PASSWORD",
+    ""
+).strip()
 
 SHIPROCKET_PICKUP_LOCATION = os.getenv(
     "SHIPROCKET_PICKUP_LOCATION",
     ""
-)
+).strip()
