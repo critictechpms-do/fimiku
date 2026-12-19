@@ -1,81 +1,76 @@
 
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const slides = [
-  '/product-gifs/product-slide-1.gif',
-  '/product-gifs/pet-slow-feeder.gif',
-  '/product-gifs/foldable-baby-basket.gif',
-  '/product-gifs/silicone-bib.gif',
-  '/product-gifs/silicone-kitchen-mat.gif',
-  '/product-gifs/star-teether-green.gif',
-  '/product-gifs/star-teether-blue.gif',
+  '/product-videos/baby-basket.mp4',
+  '/product-videos/blue-teether.mp4',
+  '/product-videos/dog-using-star-teether.mp4',
+  '/product-videos/pet-slow-feeder.mp4',
+  '/product-videos/silicone-kitchen-mat.mp4',
+  '/product-videos/star-shaped-teether.mp4',
+  '/product-videos/baby-basket.mp4',
 ];
 
 export default function ProductGifSlider() {
   const sliderRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
+  const [paused, setPaused] = useState(false);
 
-  const maxIndex = slides.length - 2;
-
-  const goTo = (index: number) => {
+  const goTo = useCallback((index: number) => {
     const slider = sliderRef.current;
     if (!slider) return;
 
-    const next = Math.max(0, Math.min(index, maxIndex));
-    const card = slider.children[next] as HTMLElement;
+    const next = (index + slides.length) % slides.length;
+    const card = slider.children[next] as HTMLElement | undefined;
 
-    slider.scrollTo({
-      left: card.offsetLeft - slider.offsetLeft,
-      behavior: 'smooth',
-    });
-
-    setActive(next);
-  };
-
-  const next = () => goTo(active >= maxIndex ? 0 : active + 1);
-  const previous = () => goTo(active <= 0 ? maxIndex : active - 1);
+    if (card) {
+      slider.scrollTo({
+        left: card.offsetLeft - slider.offsetLeft,
+        behavior: 'smooth',
+      });
+      setActive(next);
+    }
+  }, []);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setActive(current => {
-        const index = current >= maxIndex ? 0 : current + 1;
-        const slider = sliderRef.current;
-        const card = slider?.children[index] as HTMLElement | undefined;
+    if (paused) return;
 
-        if (slider && card) {
-          slider.scrollTo({
-            left: card.offsetLeft - slider.offsetLeft,
-            behavior: 'smooth',
-          });
-        }
+    const timer = window.setInterval(() => {
+      goTo(active + 1);
+    }, 5000);
 
-        return index;
-      });
-    }, 4000);
-
-    return () => clearInterval(timer);
-  }, [maxIndex]);
+    return () => window.clearInterval(timer);
+  }, [active, paused, goTo]);
 
   return (
-    <section className="w-full bg-white py-6">
-      <div className="mx-auto max-w-[1600px] px-4 md:px-8">
+    <section className="w-full overflow-hidden bg-white py-7">
+      <div className="relative mx-auto w-full max-w-[1600px]">
 
-        <div className="relative">
+        <div
+          onMouseEnter={() => setPaused(true)}
+          onMouseLeave={() => setPaused(false)}
+          onFocus={() => setPaused(true)}
+          onBlur={() => setPaused(false)}
+          className="relative"
+        >
           <div
             ref={sliderRef}
-            className="gif-track flex gap-5 overflow-x-auto snap-x snap-mandatory"
+            className="product-track flex gap-5 overflow-x-auto snap-x snap-mandatory px-7"
           >
             {slides.map((src, index) => (
               <div
-                key={src}
-                className="gif-card relative flex-none snap-start overflow-hidden rounded-2xl bg-gray-100"
+                key={index}
+                className="product-card relative flex-none snap-start overflow-hidden rounded-[20px] bg-gray-100"
               >
-                <img
+                <video
                   src={src}
-                  alt={`FIMIKU product video ${index + 1}`}
-                  loading={index < 3 ? 'eager' : 'lazy'}
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  preload={index < 2 ? 'auto' : 'metadata'}
                   className="h-full w-full object-cover"
                 />
               </div>
@@ -83,56 +78,63 @@ export default function ProductGifSlider() {
           </div>
 
           <button
-            onClick={previous}
-            aria-label="Previous"
-            className="absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white p-3 shadow-lg"
+            type="button"
+            onClick={() => goTo(active - 1)}
+            aria-label="Previous slide"
+            className="absolute left-3 top-1/2 z-10 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white text-xl shadow-md transition hover:scale-110"
           >
             ←
           </button>
 
           <button
-            onClick={next}
-            aria-label="Next"
-            className="absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white p-3 shadow-lg"
+            type="button"
+            onClick={() => goTo(active + 1)}
+            aria-label="Next slide"
+            className="absolute right-3 top-1/2 z-10 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white text-xl shadow-md transition hover:scale-110"
           >
             →
           </button>
         </div>
 
         <div className="mt-5 flex justify-center gap-2">
-          {Array.from({ length: maxIndex + 1 }).map((_, index) => (
+          {slides.map((_, index) => (
             <button
               key={index}
+              type="button"
               onClick={() => goTo(index)}
-              aria-label={`Slide ${index + 1}`}
-              className={`h-2 rounded-full transition-all ${
+              aria-label={`Go to slide ${index + 1}`}
+              className={`h-2.5 rounded-full transition-all duration-300 ${
                 active === index
-                  ? 'w-7 bg-blue-600'
-                  : 'w-2 bg-gray-300'
+                  ? 'w-9 bg-blue-600'
+                  : 'w-2.5 bg-gray-300'
               }`}
             />
           ))}
         </div>
+
       </div>
 
       <style jsx>{`
-        .gif-track {
+        .product-track {
           scrollbar-width: none;
           -ms-overflow-style: none;
         }
 
-        .gif-track::-webkit-scrollbar {
+        .product-track::-webkit-scrollbar {
           display: none;
         }
 
-        .gif-card {
-          width: 42%;
-          aspect-ratio: 2 / 1;
+        .product-card {
+          width: 44%;
+          aspect-ratio: 16 / 9;
+          height: auto;
+          max-height: 390px;
         }
 
         @media (max-width: 768px) {
-          .gif-card {
-            width: 85%;
+          .product-card {
+            width: 88%;
+            max-height: 280px;
           }
         }
       `}</style>

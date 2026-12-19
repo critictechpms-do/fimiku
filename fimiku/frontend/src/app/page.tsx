@@ -23,7 +23,6 @@ import { getProductImage } from '@/lib/productImages';
 import { ProductType, useCart } from '@/context/CartContext';
 import ProductGifSlider from '@/components/ProductGifSlider';
 
-
 const img = (name: string) => `/images/fimiku/${name}`;
 
 const categories = [
@@ -91,7 +90,6 @@ export default function HomePage() {
   const [newsletterMessage, setNewsletterMessage] = useState('');
   const [newsletterError, setNewsletterError] = useState(false);
 
-  // Added launchPaperRocket for the homepage Add to Cart animation.
   const { addToCart, launchPaperRocket } = useCart();
 
   async function loadProducts() {
@@ -180,18 +178,16 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="relative min-h-[270px] md:min-h-[390px] lg:min-h-[450px]">
-            <picture className="absolute inset-0">
-              <source media="(min-width: 768px)" srcSet={img('hero-baby.png')} />
-              <img
-                src={img('hero-baby.png')}
-                alt="Baby holding a soft sage silicone teether"
-                className="hero-image h-full w-full object-cover object-right"
-              />
-            </picture>
-
-            <div className="absolute inset-y-0 left-0 hidden w-[22%] bg-[#f7f1ff] md:block" />
-            <div className="absolute inset-y-0 left-[22%] hidden w-[28%] bg-gradient-to-r from-[#f7f1ff] to-transparent md:block" />
+          {/* Animated Fimiku logo GIF blended into the hero background */}
+          <div className="relative flex min-h-[270px] items-center justify-center overflow-hidden bg-[#f7f1ff] md:min-h-[390px] lg:min-h-[450px]">
+            <img
+              src="/product-videos/fimiku-logo.gif"
+              alt="Animated Fimiku logo"
+              className="hero-image h-full w-full object-cover mix-blend-multiply"
+              loading="eager"
+              fetchPriority="high"
+            />
+            <div className="pointer-events-none absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-[#f7f1ff] to-transparent" />
           </div>
 
         </div>
@@ -288,7 +284,6 @@ export default function HomePage() {
                       ₹{product.discount_price || product.final_price || product.price}
                     </span>
 
-                    {/* Add to Cart: rocket flies to the navbar trolley */}
                     <button
                       onClick={async (event) => {
                         const sourceButton = event.currentTarget;
@@ -563,7 +558,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* NEW: Social media links */}
+      {/* Social media links */}
       <section className="mx-auto max-w-[1180px] px-3 pb-10 sm:px-5">
         <div className="rounded-xl border border-[#eee5f7] bg-white px-5 py-7 text-center shadow-sm sm:px-8">
           <p className="mb-1 text-[10px] font-bold uppercase tracking-[.18em] text-[#9274b8]">
@@ -602,7 +597,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Animation styles only - no background or layout changes */}
+      {/* Animation styles */}
       <style jsx>{`
         .hero-content {
           animation: heroEnter 800ms ease-out both;
