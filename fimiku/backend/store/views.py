@@ -1,6 +1,7 @@
 import os
 import uuid
 import hashlib
+import logging
 import razorpay
 from decimal import Decimal, InvalidOperation
 from django.conf import settings
@@ -71,7 +72,12 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         self.user.save(
             update_fields=['last_login']
         )
-        sync_user_to_mongo(self.user)
+        try:
+            sync_user_to_mongo(self.user)
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "MongoDB sync failed during password login"
+            )
         data['user'] = {
             'id': self.user.id,
             'username': self.user.username,
@@ -112,7 +118,6 @@ class GoogleLoginView(views.APIView):
     Verify a Google ID token and issue Fimiku JWT tokens.
     MongoDB synchronization failures must not block authentication.
     """
-
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
@@ -129,14 +134,18 @@ class GoogleLoginView(views.APIView):
         ).strip()
 
         if not client_id:
+            logging.getLogger(__name__).error(
+                "Google login failed: GOOGLE_CLIENT_ID is missing."
+            )
             return Response(
-                {"error": "Google authentication is not configured on the server."},
+                {
+                    "error": "Google authentication is not configured on the server."
+                },
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
         try:
-            # Verify the Google ID token against the backend's configured
-            # OAuth Web Client ID.
+            # Verify Google ID token
             google_user = id_token.verify_oauth2_token(
                 google_token,
                 google_requests.Request(),
@@ -156,16 +165,19 @@ class GoogleLoginView(views.APIView):
                     status=status.HTTP_401_UNAUTHORIZED,
                 )
 
-            # Use Google's stable subject as the basis for a stable username.
+            # Generate a stable username from Google's unique user ID
             username_hash = hashlib.sha256(
                 google_sub.encode("utf-8")
             ).hexdigest()[:40]
+
             username = f"google_{username_hash}"
 
+            # Find existing Google account
             user = User.objects.filter(username=username).first()
 
             if user is None:
-                # Do not automatically link an existing account by email.
+
+                # Prevent accidental linking to an existing account
                 if User.objects.filter(email__iexact=email).exists():
                     return Response(
                         {
@@ -177,6 +189,7 @@ class GoogleLoginView(views.APIView):
                         status=status.HTTP_409_CONFLICT,
                     )
 
+                # Create new Google user
                 user = User.objects.create_user(
                     username=username,
                     email=email,
@@ -190,19 +203,20 @@ class GoogleLoginView(views.APIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
+            # Update last login
             user.last_login = timezone.now()
             user.save(update_fields=["last_login"])
 
-            # MongoDB is a secondary sync here. A sync outage must not
-            # turn a successful Google authentication into an HTTP 500.
+            # MongoDB sync must not block Google authentication
             try:
                 sync_user_to_mongo(user)
-            except Exception as mongo_error:
-                print(
-                    f"[Google Login MongoDB Sync Warning] "
-                    f"{type(mongo_error).__name__}: {mongo_error}"
+
+            except Exception:
+                logging.getLogger(__name__).exception(
+                    "MongoDB sync failed during Google login."
                 )
 
+            # Generate JWT tokens
             refresh = RefreshToken.for_user(user)
 
             return Response(
@@ -221,20 +235,23 @@ class GoogleLoginView(views.APIView):
             )
 
         except ValueError:
+            logging.getLogger(__name__).warning(
+                "Google login rejected: invalid or expired ID token."
+            )
             return Response(
                 {"error": "Invalid or expired Google token."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
-        except Exception as exc:
-            print(
-                f"[Google Login Error] {type(exc).__name__}: {exc}"
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "Unexpected error during Fimiku Google login"
             )
+
             return Response(
                 {"error": "Google login failed. Please try again."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
-
 
 # =========================================================
 # CATALOG VIEWS

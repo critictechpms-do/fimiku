@@ -282,7 +282,7 @@ CORS_ALLOW_HEADERS = [
 # GOOGLE OAUTH
 GOOGLE_CLIENT_ID = os.getenv(
     "GOOGLE_CLIENT_ID",
-    ""
+    "765791247227-37f7npe9ssltf92djmt1ua0856f9dt1n.apps.googleusercontent.com"
 ).strip()
 
 GEMINI_API_KEY = os.getenv(
