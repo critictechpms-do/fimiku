@@ -41,27 +41,36 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
+  const googleClientId =
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() || "";
+
+  const appContent = (
+    <AuthProvider>
+      <CartProvider>
+        <div className="relative flex min-h-screen w-full flex-col">
+          <Navbar />
+
+          <main className="flex-1 pb-16 md:pb-0">
+            {children}
+          </main>
+
+          <Footer />
+          <MobileBottomNav />
+        </div>
+      </CartProvider>
+    </AuthProvider>
+  );
 
   return (
     <html lang="en" className="scroll-smooth">
       <body className="min-h-screen flex flex-col antialiased">
-        <GoogleOAuthProvider clientId={googleClientId}>
-          <AuthProvider>
-            <CartProvider>
-              <div className="relative flex min-h-screen w-full flex-col">
-                <Navbar />
-
-                <main className="flex-1 pb-16 md:pb-0">
-                  {children}
-                </main>
-
-                <Footer />
-                <MobileBottomNav />
-              </div>
-            </CartProvider>
-          </AuthProvider>
-        </GoogleOAuthProvider>
+        {googleClientId ? (
+          <GoogleOAuthProvider clientId={googleClientId}>
+            {appContent}
+          </GoogleOAuthProvider>
+        ) : (
+          appContent
+        )}
       </body>
     </html>
   );

@@ -276,50 +276,14 @@ CORS_ALLOW_HEADERS = [
 
 
 # ==========================================
-# EMAIL CONFIGURATION
-# ==========================================
-
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-
-EMAIL_HOST = os.getenv(
-    "EMAIL_HOST",
-    "smtp.gmail.com"
-).strip()
-
-EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
-EMAIL_USE_TLS = True
-
-EMAIL_HOST_USER = os.getenv(
-    "EMAIL_HOST_USER",
-    ""
-).strip()
-
-EMAIL_HOST_PASSWORD = os.getenv(
-    "EMAIL_HOST_PASSWORD",
-    ""
-).strip()
-
-DEFAULT_FROM_EMAIL = os.getenv(
-    "DEFAULT_FROM_EMAIL",
-    EMAIL_HOST_USER
-).strip()
-
-# Business receives bulk-order enquiries
-BULK_ORDER_NOTIFICATION_EMAIL = os.getenv(
-    "BULK_ORDER_NOTIFICATION_EMAIL",
-    "info@fimiku.com"
-).strip()
-
-# Business receives Contact Us queries
-CONTACT_QUERY_NOTIFICATION_EMAIL = os.getenv(
-    "CONTACT_QUERY_NOTIFICATION_EMAIL",
-    "info@fimiku.com"
-).strip()
-
-
-# ==========================================
 # THIRD-PARTY API CONFIGURATION
 # ==========================================
+
+# GOOGLE OAUTH
+GOOGLE_CLIENT_ID = os.getenv(
+    "GOOGLE_CLIENT_ID",
+    ""
+).strip()
 
 GEMINI_API_KEY = os.getenv(
     "GEMINI_API_KEY",
@@ -336,11 +300,10 @@ RAZORPAY_KEY_SECRET = os.getenv(
     ""
 ).strip()
 
-GOOGLE_CLIENT_ID = os.getenv(
-    "GOOGLE_CLIENT_ID",
+RAZORPAY_WEBHOOK_SECRET = os.getenv(
+    "RAZORPAY_WEBHOOK_SECRET",
     ""
 ).strip()
-
 
 
 # ==========================================

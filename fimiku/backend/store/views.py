@@ -88,40 +88,55 @@ class RegisterView(generics.CreateAPIView):
         permissions.AllowAny
     ]
 class MeView(views.APIView):
-    permission_classes = [
-        permissions.IsAuthenticated
-    ]
+    permission_classes = [permissions.IsAuthenticated]
+
     def get(self, request):
-        sync_user_to_mongo(
-            request.user
-        )
+        # MongoDB sync is optional for profile retrieval.
+        # A sync failure must not prevent an authenticated user
+        # from loading their Django profile.
+        try:
+            sync_user_to_mongo(request.user)
+        except Exception as mongo_error:
+            print(
+                f"[Profile MongoDB Sync Warning] "
+                f"{type(mongo_error).__name__}: {mongo_error}"
+            )
+
         return Response(
-            UserSerializer(
-                request.user
-            ).data
+            UserSerializer(request.user).data
         )
 
 
 class GoogleLoginView(views.APIView):
-    """Verify a Google ID token and issue Fimiku JWT tokens."""
+    """
+    Verify a Google ID token and issue Fimiku JWT tokens.
+    MongoDB synchronization failures must not block authentication.
+    """
+
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
         google_token = request.data.get("id_token")
+
         if not google_token:
             return Response(
                 {"error": "Google ID token is required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        client_id = getattr(settings, "GOOGLE_CLIENT_ID", "").strip()
+        client_id = (
+            getattr(settings, "GOOGLE_CLIENT_ID", "") or ""
+        ).strip()
+
         if not client_id:
             return Response(
-                {"error": "Google authentication is not configured."},
+                {"error": "Google authentication is not configured on the server."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
         try:
+            # Verify the Google ID token against the backend's configured
+            # OAuth Web Client ID.
             google_user = id_token.verify_oauth2_token(
                 google_token,
                 google_requests.Request(),
@@ -129,7 +144,8 @@ class GoogleLoginView(views.APIView):
             )
 
             google_sub = google_user.get("sub")
-            email = google_user.get("email", "").strip().lower()
+            email = (google_user.get("email") or "").strip().lower()
+
             if (
                 not google_sub
                 or not email
@@ -140,15 +156,16 @@ class GoogleLoginView(views.APIView):
                     status=status.HTTP_401_UNAUTHORIZED,
                 )
 
-            # A stable username derived from Google's unique subject avoids
-            # changing the existing User model or requiring a migration.
+            # Use Google's stable subject as the basis for a stable username.
             username_hash = hashlib.sha256(
                 google_sub.encode("utf-8")
             ).hexdigest()[:40]
             username = f"google_{username_hash}"
+
             user = User.objects.filter(username=username).first()
 
             if user is None:
+                # Do not automatically link an existing account by email.
                 if User.objects.filter(email__iexact=email).exists():
                     return Response(
                         {
@@ -175,9 +192,19 @@ class GoogleLoginView(views.APIView):
 
             user.last_login = timezone.now()
             user.save(update_fields=["last_login"])
-            sync_user_to_mongo(user)
+
+            # MongoDB is a secondary sync here. A sync outage must not
+            # turn a successful Google authentication into an HTTP 500.
+            try:
+                sync_user_to_mongo(user)
+            except Exception as mongo_error:
+                print(
+                    f"[Google Login MongoDB Sync Warning] "
+                    f"{type(mongo_error).__name__}: {mongo_error}"
+                )
 
             refresh = RefreshToken.for_user(user)
+
             return Response(
                 {
                     "access": str(refresh.access_token),
@@ -198,12 +225,17 @@ class GoogleLoginView(views.APIView):
                 {"error": "Invalid or expired Google token."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
+
         except Exception as exc:
-            print(f"[Google Login Error] {exc}")
+            print(
+                f"[Google Login Error] {type(exc).__name__}: {exc}"
+            )
             return Response(
                 {"error": "Google login failed. Please try again."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
+
+
 # =========================================================
 # CATALOG VIEWS
 # =========================================================
