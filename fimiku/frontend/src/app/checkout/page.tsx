@@ -2,7 +2,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Script from 'next/script';
 import Link from 'next/link';
 import {
   ShieldCheck,
@@ -20,6 +19,33 @@ import {
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
+
+
+const loadRazorpayScript = (): Promise<boolean> => {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if (window.Razorpay) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    const existing = document.getElementById(
+      'fimiku-razorpay-checkout'
+    ) as HTMLScriptElement | null;
+
+    if (existing) {
+      existing.addEventListener('load', () => resolve(Boolean(window.Razorpay)), { once: true });
+      existing.addEventListener('error', () => resolve(false), { once: true });
+      if (window.Razorpay) resolve(true);
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.id = 'fimiku-razorpay-checkout';
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(Boolean(window.Razorpay));
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+};
 
 type PaymentMethod =
   | 'upi'
@@ -228,61 +254,19 @@ export default function CheckoutPage() {
       currency,
       key_id,
       order_id,
-      is_mock,
     } = orderData;
 
-    // ---------------------------------------------------
-    // MOCK MODE
-    // ---------------------------------------------------
+    // A real order ID and real Razorpay signature are required.
+    // Do not turn script/network/configuration failures into fake payments.
+    if (!razorpay_order_id || !key_id || !amount || amount < 100) {
+      throw new Error('Invalid Razorpay order response. Please try again.');
+    }
 
-    if (
-      is_mock ||
-      typeof (window as any).Razorpay ===
-        'undefined'
-    ) {
-      try {
-        const verifyRes = await api.post(
-          '/payment/verify/',
-          {
-            razorpay_order_id:
-              razorpay_order_id,
-            razorpay_payment_id:
-              `pay_test_${Date.now()}`,
-            razorpay_signature:
-              'test_signature_mock',
-            ...(buyNowItem ? {} : { cart_item_ids: cartItemIds }),
-          }
-        );
-
-        if (
-          verifyRes.data &&
-          verifyRes.data.status
-        ) {
-          await completeOrder(
-            verifyRes.data.order_id ||
-              order_id,
-            {
-              ...verifyRes.data.order,
-              total_amount:
-                verifyRes.data.order
-                  ?.total_amount ||
-                finalAmount,
-            }
-          );
-        }
-      } catch (error: any) {
-        console.error(
-          'Mock payment verification error:',
-          error
-        );
-
-        alert(
-          error?.response?.data?.error ||
-            'Payment verification failed.'
-        );
-      }
-
-      return;
+    const scriptLoaded = await loadRazorpayScript();
+    if (!scriptLoaded || !window.Razorpay) {
+      throw new Error(
+        'Razorpay checkout could not be loaded. Check your connection and try again.'
+      );
     }
 
     // ---------------------------------------------------
@@ -927,11 +911,6 @@ export default function CheckoutPage() {
 
   return (
     <div className="max-w-7xl 2xl:max-w-[1720px] 3xl:max-w-[1840px] mx-auto px-4 sm:px-6 2xl:px-10 py-8 space-y-8 pb-24 bg-fimiku-softLavender">
-
-      <Script
-        src="https://checkout.razorpay.com/v1/checkout.js"
-        strategy="lazyOnload"
-      />
 
       {/* HEADER */}
 

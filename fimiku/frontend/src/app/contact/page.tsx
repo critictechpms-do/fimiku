@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   MessageSquare,
 } from 'lucide-react';
+import { api } from '@/lib/api';
 
 export default function ContactPage() {
   const [formData, setFormData] = useState({
@@ -21,10 +22,36 @@ export default function ContactPage() {
   });
 
   const [submitted, setSubmitted] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
+
+    if (loading) return;
+
+    setLoading(true);
+    setError('');
+
+    try {
+      await api.post('/contact/', formData);
+
+      setSubmitted(true);
+      setFormData({
+        name: '',
+        email: '',
+        phone: '',
+        subject: '',
+        message: '',
+      });
+    } catch (err: any) {
+      setError(
+        err.response?.data?.error ||
+        'Unable to send your message right now. Please try again.'
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -140,6 +167,7 @@ export default function ContactPage() {
                 <input
                   type="text"
                   required
+                  maxLength={150}
                   value={formData.name}
                   onChange={(e) =>
                     setFormData({ ...formData, name: e.target.value })
@@ -175,6 +203,7 @@ export default function ContactPage() {
 
                 <input
                   type="tel"
+                  maxLength={25}
                   value={formData.phone}
                   onChange={(e) =>
                     setFormData({ ...formData, phone: e.target.value })
@@ -192,6 +221,7 @@ export default function ContactPage() {
                 <input
                   type="text"
                   required
+                  maxLength={220}
                   value={formData.subject}
                   onChange={(e) =>
                     setFormData({ ...formData, subject: e.target.value })
@@ -210,6 +240,7 @@ export default function ContactPage() {
               <textarea
                 rows={4}
                 required
+                maxLength={5000}
                 value={formData.message}
                 onChange={(e) =>
                   setFormData({ ...formData, message: e.target.value })
@@ -219,11 +250,18 @@ export default function ContactPage() {
               ></textarea>
             </div>
 
+            {error && (
+              <p className="text-red-600 text-xs" role="alert">
+                {error}
+              </p>
+            )}
+
             <button
               type="submit"
-              className="w-full sm:w-auto px-8 py-3.5 bg-fimiku-cta hover:bg-fimiku-primary text-white font-semibold rounded-full transition-all duration-300 shadow-md flex items-center justify-center gap-2 hover:-translate-y-1 hover:shadow-lg active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fimiku-cta focus-visible:ring-offset-2"
+              disabled={loading}
+              className="w-full sm:w-auto px-8 py-3.5 bg-fimiku-cta hover:bg-fimiku-primary disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold rounded-full transition-all duration-300 shadow-md flex items-center justify-center gap-2 hover:-translate-y-1 hover:shadow-lg active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fimiku-cta focus-visible:ring-offset-2"
             >
-              Send Message
+              {loading ? 'Sending...' : 'Send Message'}
               <Send className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-0.5" />
             </button>
           </form>

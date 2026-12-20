@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
@@ -11,12 +12,24 @@ interface User {
   last_name?: string;
 }
 
+interface AuthResult {
+  success: boolean;
+  error?: string;
+}
+
 interface AuthContextType {
   user: User | null;
   token: string | null;
   isAuthenticated: boolean;
-  login: (username: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  register: (userData: { username: string; email: string; password: string; first_name?: string; last_name?: string }) => Promise<{ success: boolean; error?: string }>;
+  login: (username: string, password: string) => Promise<AuthResult>;
+  loginWithGoogle: (idToken: string) => Promise<AuthResult>;
+  register: (userData: {
+    username: string;
+    email: string;
+    password: string;
+    first_name?: string;
+    last_name?: string;
+  }) => Promise<AuthResult>;
   logout: () => void;
   loading: boolean;
 }
@@ -32,10 +45,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     try {
       const res = await api.get('/auth/me/');
       setUser(res.data);
+      return true;
     } catch {
       setUser(null);
       localStorage.removeItem('fimiku_token');
       setToken(null);
+      return false;
     } finally {
       setLoading(false);
     }
@@ -43,6 +58,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   useEffect(() => {
     const savedToken = localStorage.getItem('fimiku_token');
+
     if (savedToken) {
       setToken(savedToken);
       fetchProfile();
@@ -51,36 +67,114 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
   }, []);
 
-  const login = async (username: string, password: string) => {
+  // Existing username and password login
+  const login = async (username: string, password: string): Promise<AuthResult> => {
     try {
-      const res = await api.post('/auth/login/', { username, password });
+      const res = await api.post('/auth/login/', {
+        username,
+        password,
+      });
+
       const accessToken = res.data.access;
+
       localStorage.setItem('fimiku_token', accessToken);
       setToken(accessToken);
-      await fetchProfile();
+
+      const profileLoaded = await fetchProfile();
+
+      if (!profileLoaded) {
+        return {
+          success: false,
+          error: 'Login succeeded, but your profile could not be loaded. Please try again.',
+        };
+      }
+
       return { success: true };
     } catch (err: any) {
-      const msg = err.response?.data?.detail || 'Invalid username or password';
+      const msg =
+        err.response?.data?.detail ||
+        'Invalid username or password';
+
       return { success: false, error: msg };
     }
   };
 
-  const register = async (userData: { username: string; email: string; password: string; first_name?: string; last_name?: string }) => {
+  // Google authentication
+  const loginWithGoogle = async (idToken: string): Promise<AuthResult> => {
+    try {
+      if (!idToken) {
+        return {
+          success: false,
+          error: 'Google authentication token is missing.',
+        };
+      }
+
+      const res = await api.post('/auth/google/', {
+        id_token: idToken,
+      });
+
+      const accessToken = res.data.access;
+
+      if (!accessToken) {
+        return {
+          success: false,
+          error: 'Google login did not return an access token.',
+        };
+      }
+
+      localStorage.setItem('fimiku_token', accessToken);
+      setToken(accessToken);
+
+      const profileLoaded = await fetchProfile();
+
+      if (!profileLoaded) {
+        return {
+          success: false,
+          error: 'Google login succeeded, but your profile could not be loaded.',
+        };
+      }
+
+      return { success: true };
+    } catch (err: any) {
+      const msg =
+        err.response?.data?.error ||
+        err.response?.data?.detail ||
+        'Google sign-in failed. Please try again.';
+
+      return {
+        success: false,
+        error: msg,
+      };
+    }
+  };
+
+  // Existing registration
+  const register = async (userData: {
+    username: string;
+    email: string;
+    password: string;
+    first_name?: string;
+    last_name?: string;
+  }): Promise<AuthResult> => {
     try {
       await api.post('/auth/register/', userData);
       return await login(userData.username, userData.password);
     } catch (err: any) {
       const errors = err.response?.data;
       let msg = 'Registration failed. Please try again.';
-      if (errors) {
-        if (typeof errors === 'object') {
-          msg = Object.values(errors).flat().join(' ');
-        }
+
+      if (errors && typeof errors === 'object') {
+        msg = Object.values(errors).flat().join(' ');
       }
-      return { success: false, error: msg };
+
+      return {
+        success: false,
+        error: msg,
+      };
     }
   };
 
+  // Existing logout
   const logout = () => {
     localStorage.removeItem('fimiku_token');
     setToken(null);
@@ -88,7 +182,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, isAuthenticated: !!user, login, register, logout, loading }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        token,
+        isAuthenticated: !!user,
+        login,
+        loginWithGoogle,
+        register,
+        logout,
+        loading,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
@@ -96,6 +201,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
-  if (!context) throw new Error('useAuth must be used within an AuthProvider');
+
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+
   return context;
 };

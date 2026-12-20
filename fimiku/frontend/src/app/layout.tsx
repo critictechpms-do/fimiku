@@ -7,6 +7,7 @@ import Footer from "@/components/Footer";
 import MobileBottomNav from "@/components/MobileBottomNav";
 import { CartProvider } from "@/context/CartContext";
 import { AuthProvider } from "@/context/AuthContext";
+import { GoogleOAuthProvider } from "@react-oauth/google";
 
 export const metadata: Metadata = {
   title: "Fimiku | Safe & Soft Food-Grade Silicone Baby Essentials",
@@ -40,23 +41,27 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
+
   return (
     <html lang="en" className="scroll-smooth">
       <body className="min-h-screen flex flex-col antialiased">
-        <AuthProvider>
-          <CartProvider>
-            <div className="relative flex min-h-screen w-full flex-col">
-              <Navbar />
+        <GoogleOAuthProvider clientId={googleClientId}>
+          <AuthProvider>
+            <CartProvider>
+              <div className="relative flex min-h-screen w-full flex-col">
+                <Navbar />
 
-              <main className="flex-1 pb-16 md:pb-0">
-                {children}
-              </main>
+                <main className="flex-1 pb-16 md:pb-0">
+                  {children}
+                </main>
 
-              <Footer />
-              <MobileBottomNav />
-            </div>
-          </CartProvider>
-        </AuthProvider>
+                <Footer />
+                <MobileBottomNav />
+              </div>
+            </CartProvider>
+          </AuthProvider>
+        </GoogleOAuthProvider>
       </body>
     </html>
   );

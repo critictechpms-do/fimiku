@@ -27,6 +27,7 @@ const categoryLinks = [
   { label: 'Sensory play', href: '/shop?category=sensory' },
   { label: 'Baby play', href: '/shop?category=baby-play' },
   { label: 'Our story', href: '/about' },
+  { label: 'Wholesale', href: '/bulk-order' },
 ];
 
 export default function Navbar() {

@@ -22,6 +22,11 @@ import { api } from '@/lib/api';
 import { getProductImage } from '@/lib/productImages';
 import { ProductType, useCart } from '@/context/CartContext';
 import ProductGifSlider from '@/components/ProductGifSlider';
+import {
+  CurrencySettings,
+  getCurrencySettings,
+  formatPrice,
+} from '@/lib/currency';
 
 const img = (name: string) => `/images/fimiku/${name}`;
 
@@ -70,8 +75,24 @@ function normalizeProducts(data: unknown): ProductType[] {
       ? data.results
       : [];
 
+  const removedProductNames = new Set([
+    'pastel geometric silicone stacking tower',
+    'fimiku koala grip textured teething ring',
+    'silicone foldable tub',
+  ]);
+  const removedProductSlugs = new Set([
+    'pastel-silicone-stacking-tower',
+    'koala-textured-teething-ring',
+    'silicone-foldable-tub',
+  ]);
+
   return (list as ProductType[])
     .filter((p) => p.is_active !== false && p.is_in_stock !== false)
+    .filter((p) => {
+      const name = String(p.name ?? '').trim().toLowerCase();
+      const slug = String(p.slug ?? '').trim().toLowerCase();
+      return !removedProductNames.has(name) && !removedProductSlugs.has(slug);
+    })
     .filter((p) => {
       const category = `${p.category_slug ?? ''} ${p.category_name ?? p.category?.name ?? ''}`.toLowerCase();
       const name = `${p.name ?? ''} ${p.slug ?? ''}`.toLowerCase();
@@ -89,6 +110,8 @@ export default function HomePage() {
   const [email, setEmail] = useState('');
   const [newsletterMessage, setNewsletterMessage] = useState('');
   const [newsletterError, setNewsletterError] = useState(false);
+  const [currencySettings, setCurrencySettings] =
+    useState<CurrencySettings | null>(null);
 
   const { addToCart, launchPaperRocket } = useCart();
 
@@ -109,6 +132,24 @@ export default function HomePage() {
 
   useEffect(() => {
     void loadProducts();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadCurrency() {
+      const settings = await getCurrencySettings();
+
+      if (active) {
+        setCurrencySettings(settings);
+      }
+    }
+
+    void loadCurrency();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   function submitNewsletter(event: FormEvent<HTMLFormElement>) {
@@ -281,7 +322,10 @@ export default function HomePage() {
 
                   <div className="mt-auto flex items-center justify-between pt-3">
                     <span className="text-xs font-bold">
-                      ₹{product.discount_price || product.final_price || product.price}
+                      {formatPrice(
+                        product.discount_price || product.final_price || product.price,
+                        currencySettings ?? undefined
+                      )}
                     </span>
 
                     <button

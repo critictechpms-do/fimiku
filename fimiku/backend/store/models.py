@@ -47,10 +47,9 @@ class Product(models.Model):
     image_url = models.URLField(max_length=500)
     additional_images = models.JSONField(default=list, blank=True)
     video = models.FileField(
-    upload_to="products/videos/",
-    blank=True,
-    null=True,
-
+        upload_to="products/videos/",
+        blank=True,
+        null=True,
     )
     is_active = models.BooleanField(default=True)
     is_featured = models.BooleanField(default=False)
@@ -280,3 +279,34 @@ class Review(models.Model):
 
     def __str__(self):
         return f"{self.product.name} ({self.rating}/5)"
+
+
+class BulkOrderInquiry(models.Model):
+    STATUS_CHOICES = (
+        ("NEW", "New"),
+        ("CONTACTED", "Contacted"),
+        ("QUOTED", "Quoted"),
+        ("CLOSED", "Closed"),
+    )
+
+    company_name = models.CharField(max_length=180, blank=True)
+    contact_name = models.CharField(max_length=150)
+    email = models.EmailField()
+    phone = models.CharField(max_length=25)
+    product_interest = models.CharField(max_length=220)
+    quantity = models.PositiveIntegerField()
+    message = models.TextField(blank=True)
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="NEW",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Bulk order enquiry"
+        verbose_name_plural = "Bulk order enquiries"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.contact_name} - {self.product_interest}"

@@ -190,6 +190,7 @@ const PET_TEETHER_IMAGES = [
 ];
 
 /* Video poster frames extracted from the actual product videos. */
+
 function getProductVideoPoster(videoUrl: string): string {
   return videoUrl.replace(/\.mp4$/i, '-poster.jpg');
 }
@@ -218,6 +219,7 @@ export default function ProductDetailPage({
 
   const {
     addToCart,
+    launchPaperRocket,
     toggleWishlist,
     isInWishlist,
     showToast,
@@ -386,25 +388,33 @@ export default function ProductDetailPage({
   };
 
   /* =======================================================
-     ADD TO CART
+     ADD TO CART - PAPER ROCKET ANIMATION
   ======================================================= */
 
-  const handleAddToCart = async () => {
+  const handleAddToCart = async (
+    sourceButton: HTMLButtonElement
+  ) => {
     if (!product) return;
 
-    await addToCart(product, quantity);
+    const added = await addToCart(product, quantity);
 
-    showToast(
-      `🛍️ Added ${quantity} item(s) to bag`
-    );
+    if (!added) return;
+
+    // Launch the existing paper rocket towards the cart icon.
+    launchPaperRocket(sourceButton, 'cart');
   };
 
   /* =======================================================
-     BUY NOW
+     BUY NOW - PAPER ROCKET ANIMATION
   ======================================================= */
 
-  const handleBuyNow = () => {
+  const handleBuyNow = (
+    sourceButton: HTMLButtonElement
+  ) => {
     if (!product) return;
+
+    // Launch the existing paper rocket towards the bag icon.
+    launchPaperRocket(sourceButton, 'bag');
 
     sessionStorage.setItem(
       'fimiku_buy_now',
@@ -414,7 +424,10 @@ export default function ProductDetailPage({
       })
     );
 
-    router.push('/checkout?mode=buy-now');
+    // Allow the existing rocket animation to play before checkout.
+    window.setTimeout(() => {
+      router.push('/checkout?mode=buy-now');
+    }, 850);
   };
 
   /* =======================================================
@@ -520,9 +533,7 @@ export default function ProductDetailPage({
 
       <div className="grid md:grid-cols-2 gap-10 items-start">
 
-        {/* =================================================
-            PRODUCT GALLERY
-        ================================================= */}
+        {/* PRODUCT GALLERY */}
 
         <div className="flex items-start gap-3 sm:gap-4">
 
@@ -581,10 +592,12 @@ export default function ProductDetailPage({
                   alt={`${product.name} video preview`}
                   className="absolute inset-0 h-full w-full object-cover"
                 />
+
                 <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/20">
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-gray-900 text-sm shadow">
                     ▶
                   </span>
+
                   <span className="text-[9px] font-semibold tracking-wide text-white drop-shadow">
                     VIDEO
                   </span>
@@ -696,9 +709,7 @@ export default function ProductDetailPage({
           </div>
         </div>
 
-        {/* =================================================
-            PRODUCT DETAILS
-        ================================================= */}
+        {/* PRODUCT DETAILS */}
 
         <div className="space-y-6">
 
@@ -872,18 +883,26 @@ export default function ProductDetailPage({
 
             <div className="grid grid-cols-2 gap-3 pt-2">
 
+              {/* DESKTOP ADD TO BAG */}
+
               <button
                 type="button"
-                onClick={handleAddToCart}
+                onClick={(event) =>
+                  void handleAddToCart(event.currentTarget)
+                }
                 className="py-3.5 px-4 bg-white border border-fimiku-lightBorder text-fimiku-darkText font-semibold text-xs sm:text-sm rounded-full hover:bg-fimiku-veryLightLavender transition shadow-sm flex items-center justify-center gap-2"
               >
                 <ShoppingBag className="w-4 h-4 text-fimiku-cta" />
                 Add to Bag
               </button>
 
+              {/* BUY NOW */}
+
               <button
                 type="button"
-                onClick={handleBuyNow}
+                onClick={(event) =>
+                  handleBuyNow(event.currentTarget)
+                }
                 className="py-3.5 px-4 bg-fimiku-cta hover:bg-fimiku-primary text-white font-semibold text-xs sm:text-sm rounded-full transition shadow-md"
               >
                 Buy Now
@@ -915,9 +934,7 @@ export default function ProductDetailPage({
         </div>
       </div>
 
-      {/* =====================================================
-          REVIEWS
-      ===================================================== */}
+      {/* REVIEWS */}
 
       <div className="bg-white rounded-3xl p-6 sm:p-10 border border-fimiku-lightBorder shadow-sm space-y-8">
 
@@ -1058,9 +1075,7 @@ export default function ProductDetailPage({
 
       </div>
 
-      {/* =====================================================
-          MOBILE BOTTOM PURCHASE BAR
-      ===================================================== */}
+      {/* MOBILE BOTTOM PURCHASE BAR */}
 
       <div className="md:hidden fixed bottom-14 left-0 right-0 z-30 bg-white/95 backdrop-blur-lg border-t border-fimiku-lightBorder p-3 px-4 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] flex items-center justify-between gap-3 animate-fade-in">
 
@@ -1101,7 +1116,9 @@ export default function ProductDetailPage({
 
           <button
             type="button"
-            onClick={handleAddToCart}
+            onClick={(event) =>
+              void handleAddToCart(event.currentTarget)
+            }
             className="py-2.5 px-5 bg-fimiku-cta hover:bg-fimiku-primary text-white font-bold text-xs rounded-full transition shadow-md flex items-center justify-center gap-1.5"
           >
             <ShoppingBag className="w-3.5 h-3.5" />

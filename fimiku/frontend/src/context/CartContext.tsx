@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 
 export interface ProductType {
-  id: number;
+  id: string | number;
   name: string;
   slug: string;
   price: string | number;
@@ -22,7 +22,7 @@ export interface ProductType {
   additional_images?: string[];
   category_name?: string;
   category_slug?: string;
-  category?: { id: number; name: string; slug: string };
+  category?: { id: string | number; name: string; slug: string };
   target_age?: string;
   material?: string;
   description?: string;
@@ -37,7 +37,7 @@ export interface ProductType {
 }
 
 export interface CartItemType {
-  id: number;
+  id: string | number;
   product: ProductType;
   quantity: number;
   subtotal: number;
@@ -47,11 +47,17 @@ type RocketDestination = 'cart' | 'bag';
 
 interface RocketFlight {
   id: number;
-  startX: number;
-  startY: number;
-  deltaX: number;
-  deltaY: number;
-  rotation: number;
+  path: string;
+  targetX: number;
+  targetY: number;
+  viewportWidth: number;
+  viewportHeight: number;
+}
+
+interface RocketBlast {
+  id: number;
+  x: number;
+  y: number;
 }
 
 interface CartContextType {
@@ -60,16 +66,16 @@ interface CartContextType {
     total: number;
     item_count: number;
   };
-  wishlist: number[];
+  wishlist: Array<string | number>;
   addToCart: (
-    productOrId: number | ProductType,
+    productOrId: string | number | ProductType,
     quantity?: number
   ) => Promise<boolean>;
-  updateQuantity: (itemId: number, quantity: number) => Promise<void>;
-  removeFromCart: (itemId: number) => Promise<void>;
+  updateQuantity: (itemId: string | number, quantity: number) => Promise<void>;
+  removeFromCart: (itemId: string | number) => Promise<void>;
   clearCart: () => Promise<void>;
-  toggleWishlist: (productOrId: number | ProductType) => Promise<void>;
-  isInWishlist: (productOrId: number | ProductType) => boolean;
+  toggleWishlist: (productOrId: string | number | ProductType) => Promise<void>;
+  isInWishlist: (productOrId: string | number | ProductType) => boolean;
   fetchCart: () => Promise<void>;
   fetchWishlist: () => Promise<void>;
   launchPaperRocket: (
@@ -98,14 +104,16 @@ export const CartProvider = ({
     item_count: 0,
   });
 
-  const [wishlist, setWishlist] = useState<number[]>([]);
+  const [wishlist, setWishlist] = useState<Array<string | number>>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const [toastKey, setToastKey] = useState(0);
   const [rocketFlight, setRocketFlight] = useState<RocketFlight | null>(null);
+  const [rocketBlast, setRocketBlast] = useState<RocketBlast | null>(null);
 
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rocketTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const blastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rocketId = useRef(0);
 
   const showToast = (msg: string) => {
@@ -121,7 +129,7 @@ export const CartProvider = ({
     }, 3800);
   };
 
-  // Paper rocket flies from the clicked button to the selected icon.
+  // Smooth curved rocket flight from the clicked button to the cart or bag.
   const launchPaperRocket = (
     source: HTMLElement,
     destination: RocketDestination
@@ -139,7 +147,6 @@ export const CartProvider = ({
 
     const target = document.querySelector<HTMLElement>(selector);
 
-    // Do not interfere with the purchase action if the target is unavailable.
     if (!target || !source) return;
 
     const sourceRect = source.getBoundingClientRect();
@@ -147,55 +154,81 @@ export const CartProvider = ({
 
     const startX = sourceRect.left + sourceRect.width / 2;
     const startY = sourceRect.top + sourceRect.height / 2;
+
     const targetX = targetRect.left + targetRect.width / 2;
     const targetY = targetRect.top + targetRect.height / 2;
 
     const deltaX = targetX - startX;
     const deltaY = targetY - startY;
+    const distance = Math.hypot(deltaX, deltaY);
 
-    const rotation =
-      Math.atan2(deltaY, deltaX) * (180 / Math.PI);
+    // One flowing Bezier curve, rather than sharp zigzag movements.
+    const normalX = -deltaY / (distance || 1);
+    const normalY = deltaX / (distance || 1);
+    const curve = Math.min(110, Math.max(45, distance * 0.16));
 
-    if (rocketTimer.current) {
-      clearTimeout(rocketTimer.current);
-    }
+    const control1X = startX + deltaX * 0.28 + normalX * curve;
+    const control1Y = startY + deltaY * 0.28 + normalY * curve;
+
+    const control2X = startX + deltaX * 0.72 + normalX * curve;
+    const control2Y = startY + deltaY * 0.72 + normalY * curve;
+
+    const path =
+      `M ${startX} ${startY} ` +
+      `C ${control1X} ${control1Y}, ` +
+      `${control2X} ${control2Y}, ` +
+      `${targetX} ${targetY}`;
+
+    if (rocketTimer.current) clearTimeout(rocketTimer.current);
+    if (blastTimer.current) clearTimeout(blastTimer.current);
 
     rocketId.current += 1;
+    const currentId = rocketId.current;
+
+    setRocketBlast(null);
 
     setRocketFlight({
-      id: rocketId.current,
-      startX,
-      startY,
-      deltaX,
-      deltaY,
-      rotation,
+      id: currentId,
+      path,
+      targetX,
+      targetY,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
     });
 
+    // Rocket reaches the destination at the end of its flight.
     rocketTimer.current = setTimeout(() => {
       setRocketFlight(null);
-    }, 900);
+
+      setRocketBlast({
+        id: currentId,
+        x: targetX,
+        y: targetY,
+      });
+
+      blastTimer.current = setTimeout(() => {
+        setRocketBlast(null);
+      }, 750);
+    }, 850);
   };
 
   useEffect(() => {
     return () => {
-      if (toastTimer.current) {
-        clearTimeout(toastTimer.current);
-      }
-
-      if (rocketTimer.current) {
-        clearTimeout(rocketTimer.current);
-      }
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+      if (rocketTimer.current) clearTimeout(rocketTimer.current);
+      if (blastTimer.current) clearTimeout(blastTimer.current);
     };
   }, []);
 
   const fetchCart = async () => {
     try {
       const res = await api.get('/cart/');
+      const data = res.data || {};
 
       setCart({
-        items: res.data.items || [],
-        total: res.data.total || 0,
-        item_count: res.data.item_count || 0,
+        items: Array.isArray(data.items) ? data.items : [],
+        total: Number(data.total || 0),
+        item_count: Number(data.item_count || 0),
       });
     } catch (err) {
       console.error('Error fetching cart:', err);
@@ -209,9 +242,7 @@ export const CartProvider = ({
       const res = await api.get('/wishlist/');
 
       if (res.data?.products) {
-        setWishlist(
-          res.data.products.map((p: any) => p.id)
-        );
+        setWishlist(res.data.products.map((p: any) => p.id));
       }
     } catch (err) {
       console.error('Error fetching wishlist:', err);
@@ -219,44 +250,65 @@ export const CartProvider = ({
   };
 
   const addToCart = async (
-    productOrId: number | ProductType,
+    productOrId: string | number | ProductType,
     quantity: number = 1
   ): Promise<boolean> => {
     const productId =
-      typeof productOrId === 'number'
-        ? productOrId
-        : productOrId.id;
+      typeof productOrId === 'object'
+        ? productOrId.id
+        : productOrId;
+
+    const safeQuantity = Number(quantity);
+
+    const validProductId =
+      (typeof productId === 'string' && productId.trim().length > 0) ||
+      (typeof productId === 'number' &&
+        Number.isFinite(productId) &&
+        productId > 0);
+
+    if (
+      !validProductId ||
+      !Number.isInteger(safeQuantity) ||
+      safeQuantity < 1
+    ) {
+      showToast('⚠️ Please select a valid product quantity.');
+      return false;
+    }
 
     try {
       const res = await api.post('/cart/', {
         product_id: productId,
-        quantity,
+        quantity: safeQuantity,
       });
 
-      const updatedCart = {
-        items: res.data.items || [],
-        total: res.data.total || 0,
-        item_count: res.data.item_count || 0,
-      };
+      const data = res.data || {};
 
-      setCart(updatedCart);
+      if (!Array.isArray(data.items)) {
+        throw new Error('The server returned an invalid cart response.');
+      }
+
+      setCart({
+        items: data.items,
+        total: Number(data.total || 0),
+        item_count: Number(data.item_count || 0),
+      });
 
       showToast('Added to your cart');
-
       return true;
     } catch (err: any) {
       const errorMsg =
         err.response?.data?.error ||
+        err.response?.data?.detail ||
+        err.message ||
         'Could not add item to cart';
 
       showToast(`⚠️ ${errorMsg}`);
-
       return false;
     }
   };
 
   const updateQuantity = async (
-    itemId: number,
+    itemId: string | number,
     quantity: number
   ) => {
     try {
@@ -279,7 +331,7 @@ export const CartProvider = ({
     }
   };
 
-  const removeFromCart = async (itemId: number) => {
+  const removeFromCart = async (itemId: string | number) => {
     try {
       const res = await api.delete('/cart/', {
         data: { item_id: itemId },
@@ -314,12 +366,12 @@ export const CartProvider = ({
   };
 
   const toggleWishlist = async (
-    productOrId: number | ProductType
+    productOrId: string | number | ProductType
   ) => {
     const productId =
-      typeof productOrId === 'number'
-        ? productOrId
-        : productOrId.id;
+      typeof productOrId === 'object'
+        ? productOrId.id
+        : productOrId;
 
     try {
       const res = await api.post('/wishlist/', {
@@ -339,7 +391,7 @@ export const CartProvider = ({
           prev.filter((id) => id !== productId)
         );
 
-        showToast('Removed from wishlist');
+        showToast('Removed from your wishlist');
       }
     } catch (err) {
       console.error('Failed to update wishlist:', err);
@@ -347,12 +399,12 @@ export const CartProvider = ({
   };
 
   const isInWishlist = (
-    productOrId: number | ProductType
+    productOrId: string | number | ProductType
   ) => {
     const productId =
-      typeof productOrId === 'number'
-        ? productOrId
-        : productOrId.id;
+      typeof productOrId === 'object'
+        ? productOrId.id
+        : productOrId;
 
     return wishlist.includes(productId);
   };
@@ -363,20 +415,6 @@ export const CartProvider = ({
   }, []);
 
   const isError = toast?.startsWith('⚠️');
-
-  const rocketStyle: React.CSSProperties & {
-    '--rocket-dx': string;
-    '--rocket-dy': string;
-    '--rocket-rotation': string;
-  } | undefined = rocketFlight
-    ? {
-        left: rocketFlight.startX,
-        top: rocketFlight.startY,
-        '--rocket-dx': `${rocketFlight.deltaX}px`,
-        '--rocket-dy': `${rocketFlight.deltaY}px`,
-        '--rocket-rotation': `${rocketFlight.rotation}deg`,
-      }
-    : undefined;
 
   return (
     <CartContext.Provider
@@ -399,54 +437,215 @@ export const CartProvider = ({
     >
       {children}
 
-      {/* Flying paper rocket */}
+      {/* Curved flying rocket overlay */}
       {rocketFlight && (
-        <div
+        <svg
           key={rocketFlight.id}
-          className="fimiku-paper-rocket"
-          style={rocketStyle}
+          className="fimiku-rocket-overlay"
+          width={rocketFlight.viewportWidth}
+          height={rocketFlight.viewportHeight}
+          viewBox={`0 0 ${rocketFlight.viewportWidth} ${rocketFlight.viewportHeight}`}
           aria-hidden="true"
         >
-          <svg
-            viewBox="0 0 48 48"
-            width="38"
-            height="38"
-            fill="none"
-          >
+          <defs>
+            <linearGradient id="rocketBodyGradient" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#FFFFFF" />
+              <stop offset="35%" stopColor="#DCCBFF" />
+              <stop offset="70%" stopColor="#9670D8" />
+              <stop offset="100%" stopColor="#62409E" />
+            </linearGradient>
+
+            <linearGradient id="rocketFinGradient" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#F8F2FF" />
+              <stop offset="100%" stopColor="#8760C5" />
+            </linearGradient>
+
+            <linearGradient id="rocketFlameGradient" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#FF5B24" />
+              <stop offset="50%" stopColor="#FFB52E" />
+              <stop offset="100%" stopColor="#FFF6B5" />
+            </linearGradient>
+
+            <radialGradient id="rocketWindowGradient" cx="35%" cy="30%">
+              <stop offset="0%" stopColor="#FFFFFF" />
+              <stop offset="35%" stopColor="#B9E7FF" />
+              <stop offset="100%" stopColor="#5279B7" />
+            </radialGradient>
+
+            <filter id="rocketGlow" x="-100%" y="-100%" width="300%" height="300%">
+              <feGaussianBlur stdDeviation="3" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          <g>
+            <animateMotion
+              dur="850ms"
+              path={rocketFlight.path}
+              rotate="auto"
+              fill="freeze"
+              calcMode="paced"
+            />
+
+            {/* Rocket exhaust flame */}
+            <g filter="url(#rocketGlow)">
+              <path
+                d="M-24 -5 Q-42 -1 -51 0 Q-40 5 -24 5Z"
+                fill="url(#rocketFlameGradient)"
+              >
+                <animate
+                  attributeName="d"
+                  values="M-24 -5 Q-42 -1 -51 0 Q-40 5 -24 5Z;M-24 -5 Q-48 -1 -58 0 Q-43 5 -24 5Z;M-24 -5 Q-39 -1 -49 0 Q-39 5 -24 5Z"
+                  dur="180ms"
+                  repeatCount="indefinite"
+                />
+              </path>
+
+              <path
+                d="M-24 -2 Q-35 0 -42 0 Q-34 2 -24 2Z"
+                fill="#FFF8D2"
+              />
+            </g>
+
+            {/* Small exhaust smoke puffs */}
+            <g fill="#CFC8DA" opacity=".8">
+              <circle cx="-49" cy="-7" r="4">
+                <animate attributeName="r" values="2;5;2" dur="500ms" repeatCount="indefinite" />
+                <animate attributeName="opacity" values=".8;.25;0" dur="500ms" repeatCount="indefinite" />
+              </circle>
+              <circle cx="-58" cy="5" r="3">
+                <animate attributeName="r" values="2;4;2" dur="600ms" repeatCount="indefinite" />
+                <animate attributeName="opacity" values=".7;.2;0" dur="600ms" repeatCount="indefinite" />
+              </circle>
+              <circle cx="-43" cy="10" r="2.5">
+                <animate attributeName="r" values="2;4;2" dur="450ms" repeatCount="indefinite" />
+                <animate attributeName="opacity" values=".7;.2;0" dur="450ms" repeatCount="indefinite" />
+              </circle>
+            </g>
+
+            {/* Rocket rear fins */}
             <path
-              d="M40 5C29 5 14 12 7 25L20 28L23 41C36 34 43 19 40 5Z"
-              fill="#B99AEF"
-              stroke="#805AC7"
+              d="M-19 -7 L-31 -19 Q-35 -21 -34 -14 L-29 -3Z"
+              fill="url(#rocketFinGradient)"
+              stroke="#62409E"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
+
+            <path
+              d="M-19 7 L-31 19 Q-35 21 -34 14 L-29 3Z"
+              fill="url(#rocketFinGradient)"
+              stroke="#62409E"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
+
+            {/* Main rocket body */}
+            <path
+              d="M-29 -8 Q-17 -15 8 -12 Q20 -9 30 0 Q20 9 8 12 Q-17 15 -29 8 Q-34 0 -29 -8Z"
+              fill="url(#rocketBodyGradient)"
+              stroke="#60418F"
               strokeWidth="1.8"
               strokeLinejoin="round"
             />
+
+            {/* Metallic highlight */}
             <path
-              d="M7 25L2 34L20 28"
-              fill="#EDE3FF"
-              stroke="#805AC7"
-              strokeWidth="1.6"
-              strokeLinejoin="round"
+              d="M-24 -6 Q-8 -12 8 -9 Q18 -7 25 -2"
+              stroke="#FFFFFF"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              opacity=".9"
             />
+
+            {/* Rocket body side shadow */}
             <path
-              d="M23 41L32 36L23 28"
-              fill="#D8C5FA"
-              stroke="#805AC7"
-              strokeWidth="1.6"
-              strokeLinejoin="round"
+              d="M-23 7 Q-8 14 8 10 Q19 7 26 2"
+              stroke="#51347F"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              opacity=".6"
             />
+
+            {/* Nose cone */}
             <path
-              d="M20 28L40 5"
-              stroke="white"
-              strokeWidth="1.8"
+              d="M8 -12 Q23 -9 30 0 Q23 9 8 12 Q14 0 8 -12Z"
+              fill="#F8F4FF"
+              stroke="#805AC7"
+              strokeWidth="1.2"
+            />
+
+            {/* Cockpit glass */}
+            <ellipse
+              cx="-3"
+              cy="-1"
+              rx="6"
+              ry="5.5"
+              fill="url(#rocketWindowGradient)"
+              stroke="#60418F"
+              strokeWidth="1.5"
+            />
+
+            <path
+              d="M-6 -3 Q-3 -6 0 -4"
+              stroke="#FFFFFF"
+              strokeWidth="1.6"
               strokeLinecap="round"
             />
-            <circle cx="29" cy="16" r="2.3" fill="white" />
-          </svg>
-          <span className="fimiku-rocket-sparkle">✦</span>
+
+            {/* Body panel details */}
+            <path
+              d="M-19 -7 L-19 7"
+              stroke="#FFFFFF"
+              strokeWidth="1"
+              opacity=".7"
+            />
+
+            <circle cx="14" cy="-3" r="1.1" fill="#FFFFFF" />
+            <circle cx="14" cy="3" r="1.1" fill="#FFFFFF" />
+          </g>
+        </svg>
+      )}
+
+      {/* BOOM impact at destination */}
+      {rocketBlast && (
+        <div
+          key={rocketBlast.id}
+          className="fimiku-rocket-blast"
+          style={{
+            left: rocketBlast.x,
+            top: rocketBlast.y,
+          }}
+          aria-hidden="true"
+        >
+          <div className="fimiku-blast-flash" />
+          <div className="fimiku-blast-ring" />
+          <div className="fimiku-blast-cloud">
+            <span />
+            <span />
+            <span />
+            <span />
+            <span />
+            <span />
+          </div>
+          <div className="fimiku-blast-text">BOOM!</div>
+          <div className="fimiku-blast-particles">
+            {Array.from({ length: 12 }, (_, index) => (
+              <i
+                key={index}
+                style={{
+                  '--particle-angle': `${index * 30}deg`,
+                } as React.CSSProperties}
+              />
+            ))}
+          </div>
         </div>
       )}
 
-      {/* Existing confirmation toast, now using a trolley */}
+      {/* Existing confirmation toast */}
       {toast && (
         <div
           key={toastKey}
@@ -558,7 +757,8 @@ export const CartProvider = ({
 
       <style jsx global>{`
         .fimiku-toast {
-          animation: fimiku-toast-enter 650ms cubic-bezier(.18,1.4,.35,1) both;
+          animation: fimiku-toast-enter 650ms
+            cubic-bezier(.18,1.4,.35,1) both;
           backdrop-filter: blur(14px);
         }
 
@@ -569,7 +769,8 @@ export const CartProvider = ({
           display: flex;
           align-items: center;
           justify-content: center;
-          animation: fimiku-cart-bounce 850ms cubic-bezier(.2,1.5,.4,1) both;
+          animation: fimiku-cart-bounce 850ms
+            cubic-bezier(.2,1.5,.4,1) both;
         }
 
         .fimiku-cart-icon {
@@ -622,7 +823,8 @@ export const CartProvider = ({
         }
 
         .fimiku-view-cart {
-          animation: fimiku-button-pop 600ms 150ms cubic-bezier(.2,1.5,.4,1) both;
+          animation: fimiku-button-pop 600ms 150ms
+            cubic-bezier(.2,1.5,.4,1) both;
         }
 
         .fimiku-arrow {
@@ -638,60 +840,240 @@ export const CartProvider = ({
           animation: fimiku-progress 3800ms linear forwards;
         }
 
-        .fimiku-paper-rocket {
+        /* Full-screen rocket animation layer */
+        .fimiku-rocket-overlay {
           position: fixed;
+          inset: 0;
           z-index: 10001;
-          width: 42px;
-          height: 42px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
+          width: 100vw;
+          height: 100vh;
+          overflow: visible;
+          pointer-events: none;
+        }
+
+        /* Impact explosion */
+        .fimiku-rocket-blast {
+          position: fixed;
+          z-index: 10002;
+          width: 10px;
+          height: 10px;
           pointer-events: none;
           transform: translate(-50%, -50%);
-          filter: drop-shadow(0 5px 7px rgba(91, 62, 145, .28));
-          animation: fimiku-rocket-flight 850ms cubic-bezier(.22,.75,.25,1) forwards;
+          animation: fimiku-boom-life 750ms ease-out both;
         }
 
-        .fimiku-rocket-sparkle {
+        .fimiku-blast-flash {
           position: absolute;
-          top: -5px;
-          right: -3px;
-          color: #A987E8;
-          font-size: 13px;
-          animation: fimiku-rocket-twinkle 500ms ease-out both;
+          left: 50%;
+          top: 50%;
+          width: 30px;
+          height: 30px;
+          border-radius: 50%;
+          background: #FFFFFF;
+          box-shadow:
+            0 0 15px 8px rgba(255, 226, 143, .9),
+            0 0 35px 18px rgba(255, 147, 62, .65);
+          transform: translate(-50%, -50%);
+          animation: fimiku-flash 300ms ease-out both;
         }
 
-        @keyframes fimiku-rocket-flight {
+        .fimiku-blast-ring {
+          position: absolute;
+          left: 50%;
+          top: 50%;
+          width: 20px;
+          height: 20px;
+          border: 4px solid #C49AFF;
+          border-radius: 50%;
+          transform: translate(-50%, -50%);
+          animation: fimiku-blast-ring 550ms ease-out both;
+        }
+
+        .fimiku-blast-cloud {
+          position: absolute;
+          left: 50%;
+          top: 50%;
+          width: 80px;
+          height: 65px;
+          transform: translate(-50%, -50%);
+          animation: fimiku-blast-cloud 550ms ease-out both;
+        }
+
+        .fimiku-blast-cloud span {
+          position: absolute;
+          display: block;
+          border-radius: 50%;
+          background: radial-gradient(
+            circle at 35% 30%,
+            #FFFFFF 0%,
+            #E8D9FF 35%,
+            #A77DE0 100%
+          );
+          box-shadow: 0 2px 8px rgba(104, 70, 159, .25);
+        }
+
+        .fimiku-blast-cloud span:nth-child(1) {
+          width: 38px;
+          height: 38px;
+          left: 20px;
+          top: 12px;
+        }
+
+        .fimiku-blast-cloud span:nth-child(2) {
+          width: 29px;
+          height: 29px;
+          left: 3px;
+          top: 22px;
+        }
+
+        .fimiku-blast-cloud span:nth-child(3) {
+          width: 32px;
+          height: 32px;
+          right: 3px;
+          top: 20px;
+        }
+
+        .fimiku-blast-cloud span:nth-child(4) {
+          width: 25px;
+          height: 25px;
+          left: 17px;
+          top: 1px;
+        }
+
+        .fimiku-blast-cloud span:nth-child(5) {
+          width: 25px;
+          height: 25px;
+          right: 15px;
+          top: 2px;
+        }
+
+        .fimiku-blast-cloud span:nth-child(6) {
+          width: 27px;
+          height: 27px;
+          left: 26px;
+          bottom: 0;
+        }
+
+        .fimiku-blast-text {
+          position: absolute;
+          left: 50%;
+          top: 50%;
+          white-space: nowrap;
+          color: #7042B3;
+          font-size: 19px;
+          font-weight: 1000;
+          letter-spacing: 1px;
+          text-shadow:
+            0 2px 0 white,
+            0 4px 8px rgba(65, 38, 110, .3);
+          transform: translate(-50%, -50%) rotate(-9deg);
+          animation: fimiku-boom-text 650ms cubic-bezier(.2,1.5,.4,1) both;
+        }
+
+        .fimiku-blast-particles {
+          position: absolute;
+          inset: 0;
+        }
+
+        .fimiku-blast-particles i {
+          position: absolute;
+          left: 50%;
+          top: 50%;
+          width: 7px;
+          height: 7px;
+          border-radius: 2px;
+          background: #FFB95E;
+          box-shadow: 0 0 5px rgba(255, 184, 93, .7);
+          animation: fimiku-blast-particle 550ms ease-out both;
+        }
+
+        .fimiku-blast-particles i:nth-child(even) {
+          background: #A77DE0;
+        }
+
+        @keyframes fimiku-boom-life {
+          0% { opacity: 1; }
+          75% { opacity: 1; }
+          100% { opacity: 0; }
+        }
+
+        @keyframes fimiku-flash {
           0% {
-            opacity: 0;
-            transform: translate(-50%, -50%) translate3d(0, 8px, 0) rotate(-18deg) scale(.55);
-          }
-          12% {
             opacity: 1;
-            transform: translate(-50%, -50%) translate3d(0, 0, 0) rotate(-18deg) scale(1);
+            transform: translate(-50%, -50%) scale(.2);
           }
-          75% {
+          35% {
             opacity: 1;
-            transform: translate(-50%, -50%) translate3d(
-              calc(var(--rocket-dx) * .82),
-              calc(var(--rocket-dy) * .82),
-              0
-            ) rotate(var(--rocket-rotation)) scale(.85);
+            transform: translate(-50%, -50%) scale(2.3);
           }
           100% {
             opacity: 0;
-            transform: translate(-50%, -50%) translate3d(
-              var(--rocket-dx),
-              var(--rocket-dy),
-              0
-            ) rotate(var(--rocket-rotation)) scale(.2);
+            transform: translate(-50%, -50%) scale(3.5);
           }
         }
 
-        @keyframes fimiku-rocket-twinkle {
-          0% { opacity: 0; transform: scale(0) rotate(-30deg); }
-          45% { opacity: 1; transform: scale(1.3) rotate(15deg); }
-          100% { opacity: 0; transform: scale(.5) rotate(45deg); }
+        @keyframes fimiku-blast-ring {
+          0% {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(.3);
+          }
+          100% {
+            opacity: 0;
+            transform: translate(-50%, -50%) scale(5);
+          }
+        }
+
+        @keyframes fimiku-blast-cloud {
+          0% {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(.25);
+          }
+          45% {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1.2);
+          }
+          100% {
+            opacity: 0;
+            transform: translate(-50%, -50%) scale(1.7);
+          }
+        }
+
+        @keyframes fimiku-boom-text {
+          0% {
+            opacity: 0;
+            transform: translate(-50%, -50%) scale(.2) rotate(-20deg);
+          }
+          35% {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1.35) rotate(-9deg);
+          }
+          75% {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1) rotate(-9deg);
+          }
+          100% {
+            opacity: 0;
+            transform: translate(-50%, -75%) scale(.8) rotate(-9deg);
+          }
+        }
+
+        @keyframes fimiku-blast-particle {
+          0% {
+            opacity: 1;
+            transform:
+              translate(-50%, -50%)
+              rotate(var(--particle-angle))
+              translateY(0)
+              scale(1);
+          }
+          100% {
+            opacity: 0;
+            transform:
+              translate(-50%, -50%)
+              rotate(var(--particle-angle))
+              translateY(-55px)
+              scale(.2);
+          }
         }
 
         @keyframes fimiku-toast-enter {
@@ -732,8 +1114,14 @@ export const CartProvider = ({
         }
 
         @keyframes fimiku-shadow-pulse {
-          0%, 100% { transform: scale(.7); opacity: .4; }
-          50% { transform: scale(1.2); opacity: 1; }
+          0%, 100% {
+            transform: scale(.7);
+            opacity: .4;
+          }
+          50% {
+            transform: scale(1.2);
+            opacity: 1;
+          }
         }
 
         @keyframes fimiku-sparkle-pop {
@@ -770,8 +1158,8 @@ export const CartProvider = ({
           .fimiku-sparkle,
           .fimiku-view-cart,
           .fimiku-toast-progress,
-          .fimiku-paper-rocket,
-          .fimiku-rocket-sparkle {
+          .fimiku-rocket-overlay,
+          .fimiku-rocket-blast {
             animation: none !important;
           }
         }

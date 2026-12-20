@@ -1,3 +1,4 @@
+
 import json
 
 from django import forms
@@ -15,6 +16,7 @@ from .models import (
     Order,
     OrderItem,
     Review,
+    BulkOrderInquiry,
 )
 
 
@@ -26,11 +28,17 @@ class ProductAdminForm(forms.ModelForm):
         fields = "__all__"
         widgets = {
             "additional_images": forms.Textarea(
-                attrs={"rows": 6, "style": "width: 100%; font-family: monospace;"}
+                attrs={
+                    "rows": 6,
+                    "style": "width: 100%; font-family: monospace;",
+                }
             ),
         }
         help_texts = {
-            "image_url": "Main product image URL or path, for example: /products/baby-feeding-set.webp",
+            "image_url": (
+                "Main product image URL or path, for example: "
+                "/products/baby-feeding-set.webp"
+            ),
             "additional_images": (
                 "Enter a JSON list of 2–3 extra image paths/URLs. Example: "
                 '["/products/baby-feeding-set-side.webp", '
@@ -66,9 +74,13 @@ class ProductAdmin(admin.ModelAdmin):
 
     @admin.display(description="Gallery images")
     def gallery_image_count(self, obj):
-        extra_images = obj.additional_images if isinstance(obj.additional_images, list) else []
-        count = len([image for image in extra_images if image]) + (1 if obj.image_url else 0)
-        return count
+        extra_images = (
+            obj.additional_images
+            if isinstance(obj.additional_images, list)
+            else []
+        )
+        count = len([image for image in extra_images if image])
+        return count + (1 if obj.image_url else 0)
 
 
 class OrderItemInline(admin.TabularInline):
@@ -87,9 +99,48 @@ class OrderAdmin(admin.ModelAdmin):
         "order_status",
         "created_at",
     )
-    list_filter = ("payment_status", "order_status", "created_at")
-    search_fields = ("full_name", "email", "razorpay_order_id")
+    list_filter = (
+        "payment_status",
+        "order_status",
+        "created_at",
+    )
+    search_fields = (
+        "full_name",
+        "email",
+        "razorpay_order_id",
+    )
     inlines = [OrderItemInline]
+
+
+@admin.register(BulkOrderInquiry)
+class BulkOrderInquiryAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "contact_name",
+        "company_name",
+        "email",
+        "phone",
+        "product_interest",
+        "quantity",
+        "status",
+        "created_at",
+    )
+
+    list_filter = (
+        "status",
+        "created_at",
+    )
+
+    search_fields = (
+        "contact_name",
+        "company_name",
+        "email",
+        "phone",
+        "product_interest",
+    )
+
+    list_editable = ("status",)
+    readonly_fields = ("created_at",)
 
 
 admin.site.register(Cart)
