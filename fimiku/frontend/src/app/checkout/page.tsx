@@ -214,30 +214,123 @@ export default function CheckoutPage() {
     orderId: string,
     fallbackData: any = {}
   ) => {
-    const completeData =
-      await getCompletedOrder(
-        String(orderId),
-        fallbackData
-      );
+    const completeData = await getCompletedOrder(
+      String(orderId),
+      fallbackData
+    );
 
+    // ---------------------------------------------------
+    // GA4 PURCHASE TRACKING
+    // ---------------------------------------------------
+    // Send purchase only after the backend confirms the order.
+    // The transaction ID is used to avoid duplicate events.
+    try {
+      if (typeof window !== 'undefined' && orderId) {
+        const transactionId = String(completeData.id || orderId);
+        const storageKey = `fimiku_ga4_purchase_${transactionId}`;
+        const alreadyTracked = localStorage.getItem(storageKey);
+
+        if (!alreadyTracked) {
+          const sourceItems =
+            Array.isArray(completeData.items) && completeData.items.length > 0
+              ? completeData.items
+              : checkoutItems;
+
+          const gaItems = sourceItems
+            .map((item: any) => {
+              const product =
+                item.product && typeof item.product === 'object'
+                  ? item.product
+                  : {};
+
+              const itemName =
+                item.product_name || item.name || product.name;
+
+              const rawItemId =
+                item.product_id ??
+                (typeof item.product === 'string' ||
+                typeof item.product === 'number'
+                  ? item.product
+                  : product.id) ??
+                item.sku;
+
+              const quantity = Math.max(1, Number(item.quantity || 1));
+              const itemPrice = Number(
+                item.price ??
+                  (item.subtotal != null
+                    ? Number(item.subtotal) / quantity
+                    : product.final_price ??
+                      product.discount_price ??
+                      product.price ??
+                      0)
+              );
+
+              return {
+                ...(rawItemId != null
+                  ? { item_id: String(rawItemId) }
+                  : {}),
+                ...(itemName ? { item_name: String(itemName) } : {}),
+                price: itemPrice,
+                quantity,
+              };
+            })
+            .filter((item: any) => item.item_name);
+
+          const value = Number(
+            completeData.total_amount ??
+              fallbackData.total_amount ??
+              finalAmount
+          );
+
+          const isCOD =
+            completeData.payment_status === 'COD' ||
+            fallbackData.payment_status === 'COD' ||
+            fallbackData.payment_method === 'Cash on Delivery';
+
+          const dataLayer = ((window as any).dataLayer =
+            (window as any).dataLayer || []);
+
+          dataLayer.push({ ecommerce: null });
+          dataLayer.push({
+            event: 'purchase',
+            payment_method: isCOD ? 'COD' : 'Online',
+            ecommerce: {
+              transaction_id: transactionId,
+              value,
+              currency: 'INR',
+              ...(discountInfo?.code
+                ? { coupon: discountInfo.code }
+                : {}),
+              items: gaItems,
+            },
+          });
+
+          // Mark only after the event has been pushed successfully.
+          localStorage.setItem(storageKey, 'true');
+          console.log('GA4 purchase event sent:', transactionId);
+        }
+      }
+    } catch (trackingError) {
+      // Analytics failures must never interrupt order confirmation.
+      console.error('GA4 purchase tracking error:', trackingError);
+    }
+
+    // ---------------------------------------------------
+    // EXISTING ORDER CONFIRMATION LOGIC
+    // ---------------------------------------------------
     setOrderComplete(completeData);
+
     if (buyNowItem) {
       sessionStorage.removeItem('fimiku_buy_now');
     }
 
-    localStorage.removeItem(
-      'fimiku_discount'
-    );
+    localStorage.removeItem('fimiku_discount');
 
-    // Clear cart only AFTER we have fetched
-    // the completed order details.
+    // Clear cart only AFTER we have fetched the completed order details.
     try {
       await fetchCart();
     } catch (error) {
-      console.error(
-        'Cart refresh failed:',
-        error
-      );
+      console.error('Cart refresh failed:', error);
     }
   };
 
