@@ -203,6 +203,33 @@ function getProductVideoPoster(videoUrl: string): string {
 }
 
 /* =========================================================
+   DISPLAY-ONLY PRODUCT NAME OVERRIDE
+   Changes only the displayed name for the existing basket product.
+   Product ID, SKU, slug, category, price, stock, images, description,
+   features, reviews and all other API fields remain unchanged.
+========================================================= */
+
+function getDisplayProduct<T extends Record<string, any>>(product: T): T {
+  if (!product) return product;
+
+  const normalizedName = normalizeProductIdentity(product.name);
+  const normalizedSlug = normalizeProductIdentity(product.slug);
+  const normalizedSku = String(product.sku || '').trim().toLowerCase();
+  const productId = String(product.id ?? '');
+
+  const isExistingBasket =
+    normalizedName === 'silicon foldable basket' ||
+    normalizedSlug === 'silicon foldable basket' ||
+    normalizedSlug === 'silicon foldable basket' ||
+    normalizedSku === 'fim-basket-01' ||
+    productId === '6ac5671a83b0c547ea8350ea';
+
+  return isExistingBasket
+    ? ({ ...product, name: 'Baby Bath Tub' } as T)
+    : product;
+}
+
+/* =========================================================
    PRODUCT DETAIL PAGE
 ========================================================= */
 
@@ -246,7 +273,7 @@ export default function ProductDetailPage({
         const res = await api.get(`/products/${params.id}/`);
 
         if (mounted) {
-          setProduct(res.data);
+          setProduct(getDisplayProduct(res.data));
         }
       } catch (error) {
         console.error(
@@ -522,7 +549,7 @@ export default function ProductDetailPage({
         `/products/${params.id}/`
       );
 
-      setProduct(res.data);
+      setProduct(getDisplayProduct(res.data));
     } catch {
       showToast(
         '⚠️ Could not submit review. Please try again.'
