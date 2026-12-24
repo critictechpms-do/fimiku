@@ -29,7 +29,7 @@ const REMOVED_PRODUCT_NAMES = new Set([
 const FALLBACK_PRODUCTS: ProductType[] = [
   {
     id: 16 as any,
-    name: 'Silicon Foldable Basket',
+    name: 'Baby Bath Tub',
     slug: 'silicon-foldable-basket',
     price: '2200.00',
     discount_price: '1089.34',

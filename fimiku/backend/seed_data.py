@@ -333,7 +333,7 @@ def seed_database():
         {
             "category": cat_kitchen,
 
-            "name": "SILICON FOLDABLE BASKET",
+            "name": "Baby Bath Tub",
 
             "slug": "silicon-foldable-basket",
 

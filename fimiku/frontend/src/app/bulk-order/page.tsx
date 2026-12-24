@@ -84,7 +84,7 @@ function isRemovedProduct(product: Product): boolean {
 const FALLBACK_PRODUCTS: Product[] = [
   {
     id: '16',
-    name: 'Silicon Foldable Basket',
+    name: 'Baby Bath Tub',
     slug: 'silicon-foldable-basket',
     category_name: 'Bath Toys',
     category_slug: 'bath-toys',
