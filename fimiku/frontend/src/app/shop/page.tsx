@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useEffect, useState, Suspense } from 'react';
@@ -135,6 +134,17 @@ function normalize(value: unknown): string {
 
 function normalizeName(value: unknown): string {
   return normalize(value).replace(/[^a-z0-9]/g, '');
+}
+
+function getDisplayProduct(product: ProductType): ProductType {
+  if (normalize(product.slug) === 'silicon-foldable-basket') {
+    return {
+      ...product,
+      name: 'Baby Bath Tub',
+    };
+  }
+
+  return product;
 }
 
 function isRemovedProduct(product: any): boolean {
@@ -311,7 +321,6 @@ function ShopContent() {
   const [search, setSearch] = useState(sp.get('search') || '');
   const [sort, setSort] = useState('');
 
-  // Currency display settings
   const [currencySettings, setCurrencySettings] =
     useState<CurrencySettings | null>(null);
 
@@ -322,7 +331,6 @@ function ShopContent() {
     isInWishlist,
   } = useCart();
 
-  // Detect visitor country and load exchange rate
   useEffect(() => {
     let active = true;
 
@@ -504,7 +512,9 @@ function ShopContent() {
 
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
 
-          {products.map(product => {
+          {products.map(originalProduct => {
+            const product = getDisplayProduct(originalProduct);
+
             const price =
               (product as any).final_price ??
               product.discount_price ??

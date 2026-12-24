@@ -302,9 +302,22 @@ export default function BulkOrderPage() {
               product.category_name.trim().toLowerCase()
           );
 
-          return matchingCategory
+          const productWithCategory = matchingCategory
             ? { ...product, category_slug: matchingCategory.slug }
             : product;
+
+          // Keep the existing product identity, but show its updated display name.
+          if (
+            String(productWithCategory.slug || '').trim().toLowerCase() ===
+            'silicon-foldable-basket'
+          ) {
+            return {
+              ...productWithCategory,
+              name: 'Baby Bath Tub',
+            };
+          }
+
+          return productWithCategory;
         });
 
         setCategories(uniqueCategories);
