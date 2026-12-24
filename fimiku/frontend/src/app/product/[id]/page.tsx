@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -22,6 +22,13 @@ import { api } from '@/lib/api';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { getProductGallery } from '@/lib/productImages';
+
+declare global {
+  interface Window {
+    dataLayer: Array<Record<string, unknown>>;
+  }
+}
+
 
 /* =========================================================
    PRODUCT VIDEO MAPPING
@@ -266,6 +273,56 @@ export default function ProductDetailPage({
       mounted = false;
     };
   }, [params.id]);
+
+  /* =======================================================
+     GA4 - VIEW ITEM TRACKING
+     Sends one view_item event after a product has loaded.
+     GTM listens for the custom event name: view_item.
+  ======================================================= */
+
+  const trackedViewItemId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!product || product.id === undefined || product.id === null) {
+      return;
+    }
+
+    const productId = String(product.id);
+
+    // Avoid duplicate events caused by re-renders or React Strict Mode.
+    if (trackedViewItemId.current === productId) {
+      return;
+    }
+
+    const rawPrice = product.discount_price ?? product.price;
+    const numericPrice = Number(rawPrice);
+    const price = Number.isFinite(numericPrice) ? numericPrice : 0;
+
+    const item = {
+      item_id: String(product.sku || product.id),
+      item_name: String(product.name || 'Unnamed product'),
+      item_brand: 'Fimiku',
+      ...(product.category?.name
+        ? { item_category: String(product.category.name) }
+        : {}),
+      ...(product.sku ? { item_variant: String(product.sku) } : {}),
+      price,
+      quantity: 1,
+    };
+
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({ ecommerce: null });
+    window.dataLayer.push({
+      event: 'view_item',
+      ecommerce: {
+        currency: 'INR',
+        value: price,
+        items: [item],
+      },
+    });
+
+    trackedViewItemId.current = productId;
+  }, [product]);
 
   /* =======================================================
      PRODUCT IDENTIFICATION
